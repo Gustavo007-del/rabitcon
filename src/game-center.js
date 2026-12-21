@@ -183,7 +183,8 @@ export function createGameCenter(controls,rabbit){
   let origin
   function update(){
     const {x,z}=rabbit.root.position
-    const hidden=!nearGameTable(x,z) || !!controls.ride || controls.rooted || !boating.hidden
+    const hidden=!nearGameTable(x,z) || !!controls.ride || controls.rooted || !boating.hidden ||
+      controls.pose().air>0 || !controls.clear(x,z,controls.doors)
     if(button.hidden!==hidden)button.hidden=hidden
   }
   function open(){

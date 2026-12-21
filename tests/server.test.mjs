@@ -5,8 +5,9 @@ import { createServer } from 'node:http'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocket } from 'ws'
 import { attachMeadow } from '../server/meadow.mjs'
-import { prepareTerrain, spawn, walkable } from '../server/terrain.mjs'
-import { cabins, forest, height, shore } from '../src/world.js'
+import { prepareTerrain, spawn, walkable, canMove } from '../server/terrain.mjs'
+import { cabins, forest, height, shore, floorHeight, swimFloor } from '../src/world.js'
+import {advanceFlight,takeOff} from '../src/flight.js'
 import { checkDoor } from './helpers/doors.mjs'
 
 async function room(t, options) {
@@ -94,6 +95,121 @@ test('new rabbits see one another and share movement, landing, chat and reset', 
   alice.send({ type: 'reset' })
   assert.deepEqual((await alice.next('position')).player, { ...alice.self, x: 0, z: 0 })
   assert.equal((await bob.next('moves')).players[0].x, 0)
+})
+
+test('kiss invitations are private, require a nearby partner and can only be accepted once',async t=>{
+  const visit=await room(t)
+  const a=await visit(),b=await visit(),watcher=await visit()
+  const kiss={type:'action',action:'kiss',target:b.self.id}
+  a.send(kiss)
+  assert.match((await a.next('error')).message,/together/)
+  for(const client of [a,b]){
+    client.send({type:'reset'})
+    await client.next('position')
+  }
+  a.send(kiss)
+  const invite=await b.next('kiss-invite')
+  assert.equal(invite.id,a.self.id)
+  assert.ok(invite.ttl>0&&invite.ttl<=10000)
+  const reply={type:'kiss-reply',token:invite.token,accept:true}
+  watcher.send(reply)
+  b.send({...reply,token:'invalid'})
+  b.send({type:'ping'})
+  await b.next('pong')
+  assert.ok(!watcher.messages.some(m=>m.type==='kiss-invite'||m.type==='action'))
+  b.send(reply)
+  b.send(reply)
+  for(const client of [a,b,watcher]){
+    const event=await client.next('action')
+    assert.deepEqual([event.action,event.id,event.target],['kiss',a.self.id,b.self.id])
+    assert.ok(!client.messages.some(m=>m.type==='action'))
+  }
+  b.send({...kiss,target:a.self.id})
+  const second=await a.next('kiss-invite')
+  a.send({type:'move',x:0,z:0,yaw:0,speed:0,air:.5})
+  a.send({...reply,token:second.token})
+  assert.match((await a.next('error')).message,/ground/)
+  b.send({type:'action',action:'kiss'})
+  assert.equal((await watcher.next('action')).target,undefined)
+  b.socket.close()
+  await a.next('leave',m=>m.id===b.self.id)
+})
+
+test('jetpack arcs into level flight, then settles onto the water without snapping to shore',()=>{
+  prepareTerrain()
+  const f=takeOff({x:0,z:0,yaw:0}),start=f.y
+  const step=(powered=true)=>advanceFlight(f,1/60,0,powered,canMove)
+  step()
+  assert.ok(f.z<0&&f.y>start)
+  const initialSlope=(f.y-start)/-f.z
+  for(let i=1;i<120;i++)step()
+  const last={z:f.z,y:f.y}
+  for(let i=0;i<30;i++)step()
+  assert.ok((f.y-last.y)/(last.z-f.z)<initialSlope*.25)
+  const cruiseY=f.y
+  assert.equal(cruiseY,start+16)
+  for(let i=0;i<510;i++){
+    const z=f.z
+    step()
+    assert.ok(f.z<z)
+    assert.equal(f.y,cruiseY)
+  }
+  assert.ok(floorHeight(f.x,f.z)<0)
+  let landed=false
+  for(let i=0;i<900&&!landed;i++){
+    const prev=f.y
+    landed=step(false)
+    assert.ok(Math.abs(f.y-prev)<.4)
+  }
+  assert.ok(landed&&canMove(f.x,f.z))
+  assert.equal(f.y,swimFloor)
+  assert.equal(f.y,floorHeight(f.x,f.z))
+  const swimmer={x:f.x,z:f.z}
+  assert.deepEqual(spawn(new Map(),swimmer),swimmer)
+  const beside=spawn(new Map([['other',{player:swimmer}]]),swimmer)
+  assert.ok(Math.abs(beside.x-f.x)>=1.25&&floorHeight(beside.x,beside.z)===swimFloor)
+})
+
+test('a glide brakes before the bank, while land releases still land on the meadow',()=>{
+  prepareTerrain()
+  for(const z of [-87,0]){
+    const f=takeOff({x:0,z,yaw:Math.PI,speed:14,air:16})
+    let landed=false
+    for(let i=0;i<300&&!landed;i++)landed=advanceFlight(f,1/60,Math.PI,false,canMove)
+    assert.ok(landed&&f.z>z&&f.speed===0)
+    if(z<0)assert.equal(f.y,swimFloor)
+    else assert.ok(walkable(f.x,f.z))
+  }
+})
+
+test('the room shares forward flight and rejects unowned, overspeed and impossible climbs',async t=>{
+  const authenticate=req=>async()=>({profile:{id:req.headers.cookie,name:'Pilot',
+    unlockedItems:req.headers.cookie==='player1'?['jetpack']:[]},expires:Date.now()+60000})
+  const visit=await room(t,{authenticate})
+  const pilot=await visit(),observer=await visit()
+  const boost={type:'move',yaw:0,speed:5,air:1.1,boosting:true}
+  observer.send({...boost,x:observer.self.x,z:observer.self.z})
+  assert.equal((await observer.next('position')).player.air,0)
+  const move={...boost,x:pilot.self.x,z:pilot.self.z-.35}
+  pilot.send({...move,x:pilot.self.x,z:pilot.self.z,air:0,speed:0,boosting:false,deploy:.55})
+  const mounting=(await observer.next('moves')).players[0]
+  assert.deepEqual([mounting.deploy,mounting.boosting,mounting.air],[.55,false,0])
+  pilot.send(move)
+  const climb=(await observer.next('moves')).players[0]
+  assert.equal(climb.deploy,1)
+  assert.deepEqual([climb.air,climb.boosting,climb.speed],[1.1,true,5])
+  const next={...move,air:2,z:move.z-.4,speed:7}
+  pilot.send(next)
+  const forward=(await observer.next('moves')).players[0]
+  assert.ok(forward.z<climb.z&&forward.air>climb.air&&forward.boosting)
+  pilot.send({...next,speed:25})
+  assert.equal((await pilot.next('position')).player.air,2)
+  pilot.send({...next,air:50})
+  assert.equal((await pilot.next('position')).player.air,2)
+  pilot.send({...next,air:0,speed:0,boosting:false})
+  const ground=(await observer.next('moves')).players[0]
+  assert.equal(ground.deploy,0)
+  assert.deepEqual([ground.air,ground.boosting,ground.x,ground.z],[0,false,forward.x,forward.z])
 })
 
 test('occupied resets and returns choose a nearby spot without stacking rabbits', async t => {

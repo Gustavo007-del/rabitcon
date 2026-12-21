@@ -7,6 +7,7 @@ const data={}
 for(const dir of ['/models/','/textures/']){
   for(const name of readdirSync('dist'+dir))data[dir+name]=uri(dir+name)
 }
+data['/jetpack.svg']=uri('/jetpack.svg')
 
 const html=readFileSync('dist/index.html','utf8')
   .replaceAll('/mark.svg',uri('/mark.svg'))

@@ -287,6 +287,17 @@ export function sharedRoom({ databaseUrl, room, receive, failed }) {
     })
   }
 
+  function jetpack({player,owner},owned){
+    return locked(async client=>{
+      const {rowCount}=await client.query(`UPDATE alpenglow_presence SET player=jsonb_set(player,'{jetpack}',$4::jsonb)
+        WHERE room=$1 AND id=$2 AND owner=$3 AND connected`,[room,player.id,owner,JSON.stringify(owned)])
+      if(!rowCount)return null
+      const event={type:'jetpack',id:player.id,owned}
+      await notify(client,event)
+      return event
+    })
+  }
+
   function heartbeat(peers) {
     return run(async client => {
       const {rows} = await client.query(`UPDATE alpenglow_presence SET touched=now()
@@ -334,7 +345,7 @@ export function sharedRoom({ databaseUrl, room, receive, failed }) {
   }
 
   return {
-    join,leave,heartbeat,move,voice,vine,door,zipline,boatAction,steer,close,
+    join,leave,heartbeat,move,voice,vine,door,zipline,boatAction,steer,jetpack,close,
     publish:event=>run(client=>notify(client,event)),
     pause:()=>{ clearTimeout(idle);idle=setTimeout(close,2000);idle.unref() }
   }

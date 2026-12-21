@@ -2,6 +2,8 @@ import './map.css'
 import { cabins, clamp, counterWidth, gameTable, gangway, height, lake, mix, noise, random, skiff, smooth } from './world.js'
 import {launch,landing} from './zipline-path.js'
 import {dock} from './dock.js'
+import {shop} from './shop-site.js'
+import {places,distance as rangeTo} from './landmarks.js'
 
 // North is -Z. Both the relief plate and the overlays use world metres.
 const radius = 310
@@ -234,12 +236,37 @@ export function createMap({trees, getPlayers, getBoat, onFace, onOpen}) {
           <div>${icon('lake')}Lakeshore<span></span></div>
         </div>
       </section>
-    </div>`
+    </div>
+    <div class="vm-places" role="group" aria-label="Track a destination on the minimap"></div>`
   document.body.append(dialog)
   const el = selector => dialog.querySelector(selector)
   const canvas = el('canvas')
   const ctx = canvas.getContext('2d')
   const roster = el('.vm-roster'), go = el('.vm-go')
+  const shortcuts=el('.vm-places')
+  let guide
+  function destination(){
+    return guide?.name==='Boat'?{...guide,...getBoat()}:guide
+  }
+  function updatePlaces(me){
+    for(const [i,p] of places(me,getBoat()).entries()){
+      let button=shortcuts.children[i]
+      if(!button){
+        button=document.createElement('button')
+        button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+p.path+'"/></svg>'+p.name+'<small></small>'
+        button.style.setProperty('--place',p.color)
+        shortcuts.append(button)
+        button.onclick=()=>{
+          guide=guide?.name===p.name?null:places(getPlayers()[0],getBoat())[i]
+          close()
+        }
+      }
+      const active=guide?.name===p.name
+      button.setAttribute('aria-pressed',String(active))
+      button.title=active?'Stop tracking '+p.name:'Track '+p.name+' on the minimap'
+      button.lastElementChild.textContent=Math.round(rangeTo(me,active?destination():p))+' m'
+    }
+  }
   const rows = new Map(), pointers = new Map()
   let terrain, timer, selected, follow = false, dirty = true
   let zoom = 1, cx = 0, cz = 0, side = 1
@@ -397,10 +424,35 @@ export function createMap({trees, getPlayers, getBoat, onFace, onOpen}) {
     ctx.restore()
     label('Aqua Archer',gameTable.x-7/unit(),gameTable.z-7/unit(),true,'right')
     label('Alpine Lake', lake.x,lake.z+3,true)
-    label('High Meadow', 6,56)
+    label('High Meadow', 6,Math.max(66,46/unit()))
     label('West Wood', -190,-31)
     if (side > 400 || zoom > 1.2) label('South Ridge', 26,227)
     for (const [x,z] of cabins) drawHut(ctx,sx(x),sz(z),clamp(side*zoom/540,.7,1.5))
+    ctx.save()
+    ctx.translate(sx(shop.x),sz(shop.z))
+    ctx.fillStyle='#244536'
+    ctx.strokeStyle='#ffe3a6'
+    ctx.lineWidth=1.6
+    ctx.beginPath()
+    ctx.arc(0,0,9,0,Math.PI*2)
+    ctx.fill()
+    ctx.stroke()
+    ctx.strokeRect(-4,-2,8,6.5)
+    ctx.beginPath()
+    ctx.arc(0,-2,2.2,Math.PI,2*Math.PI)
+    ctx.stroke()
+    ctx.restore()
+    label('Shop',shop.x+30/unit(),shop.z+(side*zoom<420?13:4)/unit())
+    const goal=destination()
+    if(goal){
+      const x=clamp(sx(goal.x),16,side-16),y=clamp(sz(goal.z),16,side-16)
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(x,y,13,0,Math.PI*2)
+      ctx.lineWidth=5;ctx.strokeStyle='#273629';ctx.stroke()
+      ctx.lineWidth=2.5;ctx.strokeStyle='#ffda76';ctx.stroke()
+      ctx.restore()
+    }
     const distance = [100,50,20,10,5,2,1].find(m => m*unit() < side*.2)
     const scale = el('.vm-bar')
     scale.textContent = distance + ' m'
@@ -490,6 +542,7 @@ export function createMap({trees, getPlayers, getBoat, onFace, onOpen}) {
       constrain()
     }
     updateRoster(players,me,target)
+    updatePlaces(me)
     draw(players,target)
     dirty = false
   }
@@ -615,6 +668,6 @@ export function createMap({trees, getPlayers, getBoat, onFace, onOpen}) {
     pointers.delete(e.pointerId)
     down = null
   }
-  return {open,close,dialog}
+  return {open,close,dialog,destination}
 }
 

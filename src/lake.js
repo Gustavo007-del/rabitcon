@@ -1,11 +1,70 @@
 import * as THREE from 'three'
 import { meshShader, u, optics, groundInfo } from './nature.js'
 
+const displacement=`.024*sin(wp.x*1.2+wp.z*2.+clock*1.2)+.017*sin(wp.x*2.9-wp.z*1.65+clock*1.54)`
+const width=308,length=178,cols=240,rows=152
+let wakePatch
+
+// Snap a tiny patch to the same triangles and wave phase as the lake. This
+// keeps the wake on the surface without looping over players in the lake shader.
+export function createSwimWake(){
+  wakePatch??=new THREE.PlaneGeometry(width*6/cols,length*6/rows,6,6).rotateX(-Math.PI/2)
+  const uniforms={clock:u(0),amount:u(0),pace:u(0),entry:u(0)}
+  const material=new THREE.ShaderMaterial({
+    uniforms,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
+    vertexShader:`
+      uniform float clock;
+      varying vec2 local;
+      void main(){
+        vec2 centre=modelMatrix[3].xz;
+        vec2 cell=vec2(${width/cols},${length/rows}), origin=vec2(27.,-150.);
+        vec3 wp=position;
+        wp.xz+=origin+floor((centre-origin)/cell+.5)*cell;
+        wp.y=${displacement}+.002;
+        vec2 delta=wp.xz-centre;
+        local=vec2(dot(delta,modelMatrix[0].xz),dot(delta,modelMatrix[2].xz));
+        gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 local;
+      uniform float clock,amount,pace,entry;
+      void main(){
+        vec2 p=local;
+        float dist=length(p);
+        float t=clock;
+        float noise=sin(p.x*43.+t*4.)*sin(p.y*31.-t*5.)+.5*sin(p.x*71.+p.y*60.+t*5.);
+        float r=dist+.011*noise;
+        float rim=exp(-abs(length(p*vec2(1.22,.79))-.253+.01*noise)*30.);
+        float ripple=pow(max(0.,sin(r*24.-t*5.)),6.)*(1.-smoothstep(.24,1.25,r));
+        float splash=exp(-abs(r-.22-entry*1.64)*23.)*(1.-smoothstep(.05,.92,entry));
+        float tail=p.y+.09;
+        float v=abs(p.x)-.18-tail*.32-.028*sin(tail*11.-t*8.)-.028*noise;
+        float wake=(exp(-abs(v)*23.)+.34*exp(-abs(v-.12)*30.))*smoothstep(-.06,.27,tail)
+                  *(1.-smoothstep(.3,2.25,tail))*(.76+.24*noise);
+        float alpha=.49*rim+.25*ripple+.7*splash+.81*wake*pace;
+        gl_FragColor=vec4(.85,.96,.93,min(.86,alpha)*amount);
+      }`
+  })
+  const mesh=new THREE.Mesh(wakePatch,material)
+  mesh.name='Swimmer ripples'
+  let entered=0
+  mesh.visible=false
+  function update(time,amount,speed){
+    if(amount>.01&&!mesh.visible)entered=time
+    mesh.visible=amount>.01
+    uniforms.clock.value=time
+    uniforms.amount.value=amount
+    uniforms.pace.value=Math.min(1,speed*.52)
+    uniforms.entry.value=Math.min(1,time-entered)
+  }
+  return {mesh,update}
+}
+
 export function lake(scene,uniforms,meadow,renderer) {
   const reflection=new THREE.WebGLRenderTarget(768,448,{depthBuffer:true})
   const mirror=new THREE.PerspectiveCamera()
   const proj=new THREE.Matrix4()
-  const plane=new THREE.PlaneGeometry(308,178,240,152)
+  const plane=new THREE.PlaneGeometry(width,length,cols,rows)
   plane.rotateX(-Math.PI/2)
   plane.translate(27,0,-150)
   const water=meshShader(plane,{...uniforms,reflected:u(reflection.texture),mirrorMatrix:u(proj)},`
@@ -15,7 +74,7 @@ export function lake(scene,uniforms,meadow,renderer) {
     varying vec3 wp;
     void main(){
       wp=position;
-      wp.y+=.024*sin(wp.x*1.2+wp.z*2.+clock*1.2)+.017*sin(wp.x*2.9-wp.z*1.65+clock*1.54);
+      wp.y+=${displacement};
       projected=mirrorMatrix*vec4(wp,1.);
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
     }`,optics+groundInfo+`
@@ -104,9 +163,15 @@ export function lake(scene,uniforms,meadow,renderer) {
     water.visible=false
     meadow.show(false)
     renderer.setRenderTarget(reflection)
-    renderer.render(scene,mirror)
-    renderer.setRenderTarget(null)
-    meadow.show(true)
-    water.visible=true
+    const previousClipping=renderer.localClippingEnabled
+    renderer.localClippingEnabled=true
+    try{
+      renderer.render(scene,mirror)
+    }finally{
+      renderer.localClippingEnabled=previousClipping
+      renderer.setRenderTarget(null)
+      meadow.show(true)
+      water.visible=true
+    }
   }
 }

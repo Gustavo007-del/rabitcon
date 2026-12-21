@@ -1,5 +1,5 @@
 #valley-map {
-  --chart: min(620px, 100dvh - 156px, 100vw - 306px);
+  --chart: min(620px, 100dvh - 213px, 100vw - 306px);
   --gold: #ffe2a8;
   --line: #fff6dc30;
   width: max-content;
@@ -194,7 +194,7 @@
   #valley-map .vm-key {display: none}
 }
 @media (max-height: 510px) {
-  #valley-map {--chart: min(100dvh - 98px, 100vw - 265px); padding: 12px; border-radius: 18px}
+  #valley-map {--chart: max(208px,min(100dvh - 154px, 100vw - 265px)); padding: 12px; border-radius: 18px}
   #valley-map .vm-heading {margin-bottom: 10px}
   #valley-map h2 {font-size: 24px}
   #valley-map .vm-content {gap: 14px}
@@ -202,7 +202,7 @@
 }
 @media (max-width: 629px) and (min-height: 511px), (max-width: 489px) {
   #valley-map {
-    --chart: max(224px, min(100vw - 50px, 100dvh - 251px));
+    --chart: max(224px, min(100vw - 50px, 100dvh - 336px));
     padding: 14px;
     border-radius: 20px;
   }
@@ -214,5 +214,25 @@
   #valley-map .vm-roster {flex-direction: row; padding-bottom: 4px}
   #valley-map .vm-roster button {max-width: 100%; padding: 8px 11px}
   #valley-map .vm-go {margin: 7px 0 0}
+}
+#valley-map .vm-places{
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:14px;
+}
+#valley-map .vm-places button{
+  display:grid;grid-template-columns:auto auto;justify-content:center;align-items:center;
+  gap:1px 8px;text-align:left;background:#fff9de0d;padding:7px 3px;border-radius:13px;
+  box-shadow:inset 0 0 0 1px #fff1ca20;font-size:13px
+}
+#valley-map .vm-places svg{
+  width:29px;padding:5px;background:var(--place);color:#fff5db;border-radius:50%;
+  grid-row:span 2;box-shadow:inset 0 0 0 1px #fff2d785
+}
+#valley-map .vm-places small{color:#fff9eabe;font-size:11px}
+#valley-map .vm-places button[aria-pressed=true]{color:var(--gold);box-shadow:inset 0 0 0 1px #ffe19d}
+@media(max-width:629px),(max-height:430px){
+  #valley-map .vm-places{gap:3px;margin-top:10px}
+  #valley-map .vm-places button{grid-template-columns:1fr;justify-items:center;font-size:11px}
+  #valley-map .vm-places svg{width:24px;padding:4px}
+  #valley-map .vm-places small{font-size:10px}
 }
 

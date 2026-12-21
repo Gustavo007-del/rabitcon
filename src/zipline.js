@@ -69,7 +69,7 @@ export function createZipline({controls,rabbit,players,send,draw}){
   function prompt(){
     const p=rabbit.root.position
     const near=Math.abs(p.x-launch.x)<5 && Math.abs(p.z-launch.z)<6
-    button.hidden=!!controls.ride || (!self&&!solo) || !near
+    button.hidden=!!controls.ride || (!self&&!solo) || !near || controls.pose().air>1
     if(button.hidden)return
     const now=performance.now()
     const ready=canBoard(p.x,p.z)

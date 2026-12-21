@@ -1,0 +1,39 @@
+#actions-menu,#kiss-prompt{
+  position:absolute;right:var(--pad);bottom:calc(var(--pad) + 58px);
+  padding:9px;border:1px solid #fff2ce54;border-radius:20px;background:#192f27ed;
+  box-shadow:inset 0 1px #fff2cf12,0 12px 40px #15282050;pointer-events:auto;
+  width:min(244px,84vw);color:#fff7e6;font-size:13px
+}
+#actions-button svg,#actions-menu [data-action=kiss] svg{color:#ffcfc6}
+.action-row{display:flex;gap:4px}
+#actions-menu button{padding:10px;border-radius:13px}
+.action-row button{display:grid;justify-items:center;gap:6px;flex:1;background:#fff5d909}
+#actions-menu svg{width:23px;color:#ffe3ad}
+#actions-menu button:hover,#kiss-prompt button:hover{background-color:#fff0c32a}
+#kiss-options{margin-top:8px;border-top:1px solid #fff3d32b;padding-top:4px}
+#kiss-options button{width:100%;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.actions-nearby{max-height:min(160px,23vh);overflow:auto;color:#ffd5ce}
+#kiss-prompt{bottom:auto;top:max(84px,13vh);right:50%;transform:translateX(50%);text-align:center;width:max-content;max-width:min(320px,86vw);padding:12px 18px;overflow-wrap:anywhere}
+#kiss-prompt span{display:block}
+#kiss-prompt button{margin:10px 3px 0;padding:8px 15px;border-radius:20px;background:#ffffff15}
+#kiss-prompt #kiss-accept{background:#ffdfa6;color:#25352a}
+#app:has(#quick-mic:not([hidden])) #actions-menu{bottom:calc(var(--pad) + 110px)}
+.action-heart,.action-heart i{position:absolute;left:0;top:0;pointer-events:none}
+.action-heart{z-index:5;color:#ffb1bb;text-shadow:0 2px 5px #69273c86}
+.action-heart i{font:23px/1 Georgia,serif;opacity:0;animation:heart-rise 1.15s .52s ease-out both;--x:0px}
+.action-heart i:nth-child(2){--x:-23px;font-size:14px;color:#ffe1d2;animation-delay:.65s}
+.action-heart i:nth-child(3){--x:20px;font-size:17px;animation-delay:.73s}
+@keyframes heart-rise{
+  from{opacity:0;transform:translate(-50%,-30%) scale(.35)}
+  20%{opacity:1}
+  to{opacity:0;transform:translate(calc(-50% + var(--x)),-68px) scale(1.18)}
+}
+@media(max-width:720px),(pointer:coarse){
+  #actions-menu{bottom:auto;top:130px}
+  #app:has(#quick-mic:not([hidden])) #actions-menu{bottom:auto;top:176px}
+  #actions-menu{max-height:calc(100dvh - 184px);overflow:auto}
+  #kiss-prompt{top:150px}
+  #meadow-tools #actions-button{font-size:12px;padding-inline:9px}
+}
+@media(max-width:410px){#actions-button svg{display:none}}
+@media(prefers-reduced-motion:reduce){.action-heart i{animation:none;opacity:1;translate:calc(-50% + var(--x)) -100%}}

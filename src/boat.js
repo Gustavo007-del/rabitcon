@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {asset,mix} from './world.js'
+import {asset,mix,wave,floorHeight} from './world.js'
 import {dock,berth,dockExit,onDock} from './dock.js'
-import {moored,seats,advance,boatCommand,distance,canBoardBoat,canCall,safeExit} from './boat-motion.js'
+import {moored,seats,advance,boatCommand,distance,canBoardBoat,canCall,safeExit,keelDistanceSq,overHull} from './boat-motion.js'
 import {paintedParts} from './painted-parts.js'
 
 function trimLaunch(hull){
@@ -55,6 +55,11 @@ export async function buildBoat(scene,timber,uniforms){
   for(const part of [...parts.children]){
     part.castShadow=part.receiveShadow=true
     part.material=part.name.endsWith('Wood')?timber:part.name.endsWith('Metal')?metal:enamel
+    if(part.name==='DockWood'){
+      // Only the mirror clips submerged piles. Keep the shared timber intact.
+      part.material=timber.clone()
+      part.material.clippingPlanes=[new THREE.Plane(new THREE.Vector3(0,1,0),0)]
+    }
     if(part.name.startsWith('Dock')){
       part.position.set(dock.x,0,dock.z)
       scene.add(part)
@@ -68,9 +73,6 @@ export async function buildBoat(scene,timber,uniforms){
   const seat=new THREE.Vector3()
   // Follow the same two travelling waves as lake.js, with inertia across
   // the waterline, bow lift under power and a slight heel into each turn.
-  function wave(x,z,t){
-    return .024*Math.sin(x*1.2+z*2+t*1.2)+.017*Math.sin(x*2.9-z*1.65+t*1.54)
-  }
   return function draw({x,z,yaw,speed,turn},time,crew){
     const s=Math.sin(yaw),c=Math.cos(yaw)
     const bow=wave(x-s,z-c,time),stern=wave(x+s,z+c,time)
@@ -95,6 +97,10 @@ export function createBoat({controls,players,send,draw}){
   const label=button.querySelector('span'),crew=new Map()
   const local={id:'solo',name:'Rabbit'}
   let self=solo?local:null,state=moored(),view={...state},offset=0
+  // Keep swimmers beside the visible hull, within boarding reach. If the
+  // boat moves over a swimmer, always allow steps back out of its footprint.
+  controls.overHull=(x,z)=>overHull(view,x,z)
+  controls.hullBlocks=(ox,oz,x,z)=>overHull(view,x,z)&&keelDistanceSq(view,x,z)<keelDistanceSq(view,ox,oz)
   let next=0,pending=0,notice='',until=0,useAction='',lastInput=0,gas=0,steer=0
   const setText=(node,value)=>{if(node.textContent!==value)node.textContent=value}
   const clock=()=>performance.now()+offset
@@ -103,7 +109,7 @@ export function createBoat({controls,players,send,draw}){
     const p=controls.pose(),i=self?state.seats.indexOf(self.id):-1
     const now=performance.now(),nearDock=onDock(p.x,p.z)&&p.z<dock.z-4
     const near=canBoardBoat(p,view)
-    panel.hidden=!self || (i<0 && !nearDock && !near && now>=until)
+    panel.hidden=!self || (i<0 && (p.air>1 || (!nearDock && !near && now>=until)))
     if(panel.hidden)return
     const driver=state.seats[0]
     const count=state.seats.filter(Boolean).length
@@ -121,7 +127,8 @@ export function createBoat({controls,players,send,draw}){
     if(i<0&&!near&&!call)info=distance(view,berth)<1?'Board at the end of the dock':'Boat on lake · '+Math.round(distance(p,view))+' m'
     if(i>=0){
       const exit=safeExit(view,i,controls.clear)
-      if(distance(exit,view)>5)info+=' · Exit to dock'
+      if(floorHeight(exit.x,exit.z)<0)info+=' · Exit to water'
+      else if(distance(exit,view)>5)info+=' · Exit to dock'
     }
     setText(status,now<until?notice:info)
   }

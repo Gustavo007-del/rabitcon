@@ -1,6 +1,8 @@
 import {Vector3} from 'three'
 import {createPeerRabbit} from './rabbit.js'
-import {floorHeight, height, insideCabin, mix} from './world.js'
+import {setRabbitGender} from './rabbit.js'
+import {shopWall} from './shop-site.js'
+import {floorHeight, height, insideCabin, mix, swimAmount} from './world.js'
 
 function label(player) {
   const tag = document.createElement('div')
@@ -21,7 +23,7 @@ function obstructed(eye, point, distance,doors) {
   for (let f = 1 / distance; f < .98; f += 1 / distance) {
     const x = mix(eye.x,point.x,f), z = mix(eye.z,point.z,f), y = mix(eye.y,point.y,f)
     const ground = height(x,z)
-    if (ground > y || (y < ground + 3.7 && insideCabin(x,z,0,doors))) return true
+    if (ground > y || (y < ground + 3.7 && (insideCabin(x,z,0,doors)||shopWall(x,z,0)))) return true
   }
   return false
 }
@@ -95,8 +97,10 @@ export function createVisitors(scene,camera,rabbit,doors) {
     }
     if (visitors.has(player.id)) return
     const avatar = createPeerRabbit()
+    setRabbitGender(avatar,player.gender)
+    avatar.setJetpack?.(player.jetpack)
     avatar.root.rotation.y = player.yaw
-    avatar.root.position.set(player.x,height(player.x,player.z)+player.air+.013,player.z)
+    avatar.root.position.set(player.x,floorHeight(player.x,player.z)+player.air+.013,player.z)
     scene.add(avatar.root)
     visitors.set(player.id,{player,avatar,label:label(player),air:player.air,phase:Math.random()*5})
   }
@@ -113,6 +117,8 @@ export function createVisitors(scene,camera,rabbit,doors) {
     own = null
     for (const id of visitors.keys()) remove(id)
   }
+  function jetpack(id,owned){visitors.get(id)?.avatar.setJetpack?.(owned)}
+  function avatarFor(id){return visitors.get(id)?.avatar}
   function say(player,text) {
     const plate = player.self ? own : visitors.get(player.id)?.label
     if (!plate) return
@@ -181,6 +187,7 @@ export function createVisitors(scene,camera,rabbit,doors) {
         position.set(p.trip.x,p.trip.y,p.trip.z)
         rotation.set(p.trip.pitch||0,p.trip.yaw,p.trip.roll||0,'YXZ')
         peer.air=0
+        peer.deploy=0
         avatar.update(dt,time,0,0)
         project(peer.label,position,now,speaking.has(p.id))
         continue
@@ -196,15 +203,26 @@ export function createVisitors(scene,camera,rabbit,doors) {
       const alpha = dx*dx+dz*dz > 16 ? 1 : 1-Math.exp(-dt*18)
       position.x += dx*alpha
       position.z += dz*alpha
-      peer.air = mix(peer.air,p.air,alpha)
-      position.y = floorHeight(position.x,position.z)+.013+peer.air
+      const floor=floorHeight(position.x,position.z),ground=floor+.013
+      if(p.jetpack&&(p.boosting||p.air>1.1||peer.air>1.1)){
+        // Interpolate absolute altitude to keep observers level across
+        // shoreline and roof transitions, including while descending.
+        position.y=mix(position.y,floorHeight(p.x,p.z)+p.air+.013,alpha)
+        peer.air=Math.max(0,position.y-ground)
+      }else{
+        peer.air=mix(peer.air,p.air,alpha)
+        position.y=ground+peer.air
+      }
       const theta = p.yaw - rotation.y
       rotation.y += alpha*Math.atan2(Math.sin(theta),Math.cos(theta))
-      avatar.update(dt,time+phase,p.speed,peer.air)
+      const target=p.boosting?1:p.deploy||0
+      peer.deploy=mix(peer.deploy||0,target,alpha)
+      if(Math.abs(peer.deploy-target)<.012)peer.deploy=target
+      avatar.update(dt,time+phase,p.speed,peer.air,p.boosting,p.boosting?0:swimAmount(floor,peer.air),time,peer.deploy)
       project(peer.label,position,now,speaking.has(p.id))
     }
     if (labels.length) placeLabels()
     directions(now)
   }
-  return {add,remove,clear,say,update}
+  return {add,remove,clear,say,update,jetpack,avatarFor}
 }

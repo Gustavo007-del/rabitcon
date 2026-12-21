@@ -74,7 +74,6 @@
   position:relative;
 }
 #meadow-tools button:hover,#quick-mic:hover {background:#17292cb0}
-#map-button::after {content:"";height:18px;width:1px;right:0;position:absolute;background:#ffffff4d}
 #meadow-tools svg,#quick-mic svg {width:19px}
 #meadow-tools #vine{width:43px;padding:0;justify-content:center;color:#d1f3ad}
 #vine:disabled{cursor:default;color:#ffe2a8}
@@ -94,7 +93,7 @@
 }
 @media(max-width:360px){
   #meadow-tools #vine{width:36px}
-  #meadow-tools :is(#map-button,#chat-button){padding-inline:8px;gap:5px}
+  #meadow-tools #chat-button{padding-inline:8px;gap:5px}
 }
 #presence {gap:5px;font-size:12px;font-variant-numeric:tabular-nums}
 #presence i,#identity:before,.rabbit-tag span:before,#listeners button:before {

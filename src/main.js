@@ -10,6 +10,7 @@ import {createSocial} from './social.js'
 import {buildZipline} from './zipline.js'
 import {buildBoat} from './boat.js'
 import {buildGameTable} from './game-center.js'
+import {buildShop} from './shop.js'
 import {accountGate} from './account.js'
 
 async function start() {
@@ -44,6 +45,7 @@ async function start() {
   const house=huts(scene), animal=createRabbit(), range=mountains(scene,uniforms)
   const zipline=house.then(({timber})=>buildZipline(scene,timber))
   const boat=house.then(({timber})=>buildBoat(scene,timber,uniforms))
+  const shop=house.then(({timber})=>buildShop(scene,timber,uniforms.seeds))
   await new Promise(done=>setTimeout(done,20))
   uniforms.field=u(buildWorld())
   const trees=generateTrees()
@@ -52,7 +54,7 @@ async function start() {
   await new Promise(done=>setTimeout(done,25))
   uniforms.shade=u(sunlight(trees))
   progress(53)
-  const [{update:updateHuts,timber},drawZipline,drawBoat,archerSign]=await Promise.all([house,zipline,boat,marquee,range,...maps])
+  const [{update:updateHuts,timber},drawZipline,drawBoat,archerSign]=await Promise.all([house,zipline,boat,marquee,shop,range,...maps])
   const updateArcher=buildGameTable(scene,timber,archerSign,uniforms)
   const rabbit=await animal, updateTrees=await forest
   scene.add(rabbit.root)

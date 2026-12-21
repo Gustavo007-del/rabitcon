@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import {deckFloor,stationBarrier} from './zipline-path.js'
 import {onDock,dock,dockBarrier} from './dock.js'
+import {shopStep,shopWall} from './shop-site.js'
 
 // The optional offline build embeds the exact same runtime files as data URLs.
 export const asset = path => globalThis.alpenglowAssets?.[path] ?? path
@@ -48,6 +49,13 @@ function atTable(x,z,margin) {
   const dx=Math.abs(x-gameTable.x)
   return dx>gangway.width/2-margin && dx<gameTable.width/2+margin &&
     Math.abs(z-gameTable.z)<gameTable.depth/2+margin
+}
+export const swimFloor=-.235, swimSpeed=3.8
+export function swimAmount(floor,air=0){
+  return smooth(.015,swimFloor,floor+air)
+}
+export function wave(x,z,t){
+  return .024*Math.sin(x*1.2+z*2+t*1.2)+.017*Math.sin(x*2.9-z*1.65+t*1.54)
 }
 export function shore(x,z) {
   const a=(x-lake.x)/lake.rx, b=(z-lake.z)/lake.rz
@@ -171,8 +179,12 @@ export function cabinAt(x,z){
 export function floorHeight(x,z){
   if(onDock(x,z))return dock.y
   if(onGangway(x,z))return gangway.y
+  const step=shopStep(x,z)
+  if(step!==undefined)return step
   const h=cabins[cabinAt(x,z)]
-  return h ? h[5]-.025+.112*h[3] : deckFloor(x,z,height(x,z))
+  // Player altitude is relative to the floating pose in deep water.
+  // Keep height() as the actual lakebed for the hull, terrain and map.
+  return h ? h[5]-.025+.112*h[3] : Math.max(swimFloor,deckFloor(x,z,height(x,z)))
 }
 export function insideCabin(x,z,margin=.23,doors) {
   for(let i=0;i<cabins.length;i++) {
@@ -210,14 +222,17 @@ export function collisions(trees) {
     }
     return false
   }
-  function clear(x,z,doors) {
+  function canMove(x,z,doors) {
     if(onGangway(x,z)){
       // Leave room for the rabbit between the ropes and stop at the last plank.
       return Math.abs(x-gangway.x)<=gangway.width/2-.28 && z>=gangway.endZ+.16
     }
-    return Math.abs(x)<282 && Math.abs(z)<282 && (height(x,z)>.044 || onDock(x,z)) &&
-      !insideCabin(x,z,.23,doors) && !hitsTree(x,z) && !stationBarrier(x,z) && !dockBarrier(x,z) &&
-      !atTable(x,z,.23)
+    return Math.abs(x)<282 && Math.abs(z)<282 &&
+      !insideCabin(x,z,.23,doors) && !hitsTree(x,z) && !stationBarrier(x,z) && !dockBarrier(x,z) && !shopWall(x,z) && !atTable(x,z,.23)
   }
-  return {hitsTree,clear}
+  // Spawning, safe exits and land-only abilities still need dry ground.
+  function clear(x,z,doors) {
+    return (height(x,z)>.044 || onDock(x,z) || onGangway(x,z)) && canMove(x,z,doors)
+  }
+  return {hitsTree,clear,canMove}
 }
