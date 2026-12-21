@@ -3,7 +3,7 @@ import { cabins, clamp, counterWidth, gameTable, gangway, height, lake, mix, noi
 import {launch,landing} from './zipline-path.js'
 import {dock} from './dock.js'
 import {shop} from './shop-site.js'
-import {places,distance as rangeTo} from './landmarks.js'
+import {aquaArcher,places,distance as rangeTo} from './landmarks.js'
 
 // North is -Z. Both the relief plate and the overlays use world metres.
 const radius = 310
@@ -242,6 +242,7 @@ export function createMap({trees, getPlayers, getBoat, onFace, onOpen}) {
   const el = selector => dialog.querySelector(selector)
   const canvas = el('canvas')
   const ctx = canvas.getContext('2d')
+  const crossbow=new Path2D(aquaArcher.path)
   const roster = el('.vm-roster'), go = el('.vm-go')
   const shortcuts=el('.vm-places')
   let guide
@@ -417,12 +418,20 @@ export function createMap({trees, getPlayers, getBoat, onFace, onOpen}) {
       ctx.ellipse(sx(skiff.x),sz(skiff.z),1.3*unit(),.52*unit(),0,0,Math.PI*2)
       ctx.fill()
       ctx.stroke()
-    }else{
-      ctx.fillRect(sx(gameTable.x)-5,sz(gameTable.z)-3,10,6)
-      ctx.strokeRect(sx(gameTable.x)-5,sz(gameTable.z)-3,10,6)
     }
+    ctx.translate(sx(gameTable.x),sz(gameTable.z))
+    ctx.fillStyle=aquaArcher.color
+    ctx.beginPath()
+    ctx.arc(0,0,9,0,Math.PI*2)
+    ctx.fill()
+    ctx.stroke()
+    ctx.scale(.6,.6)
+    ctx.translate(-12,-12)
+    ctx.lineWidth=2.3
+    ctx.lineJoin=ctx.lineCap='round'
+    ctx.stroke(crossbow)
     ctx.restore()
-    label('Aqua Archer',gameTable.x-7/unit(),gameTable.z-7/unit(),true,'right')
+    label(aquaArcher.name,gameTable.x-10/unit(),gameTable.z-9/unit(),true,'right')
     label('Alpine Lake', lake.x,lake.z+3,true)
     label('High Meadow', 6,Math.max(66,46/unit()))
     label('West Wood', -190,-31)
