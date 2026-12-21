@@ -1,4 +1,4 @@
-import {clamp,height} from './world.js'
+import {clamp,height,onGangway,skiff} from './world.js'
 import {dock,berth,dockExit,onDock} from './dock.js'
 
 // Seat zero is the helm. Coordinates use the GLB's local axes (bow along -Z).
@@ -15,6 +15,10 @@ export function afloat(x,z,yaw){
   for(let i=-3;i<=3;i++){
     const u=i*.72,r=i===-3?.38:i===3?.61:.99
     const px=x+s*u,pz=z+c*u
+    // Keep the moving launch clear of the small, moored fishing boat.
+    const gap=Math.max(0,Math.abs(px-skiff.x)-.76)
+    if(gap*gap+(pz-skiff.z)**2<(r+.56)**2)return false
+    if(onGangway(px,pz,r))return false
     const dx=Math.max(0,Math.abs(px-dock.x)-1.36),dz=Math.max(0,Math.abs(pz-dock.z+dock.length/2)-dock.length/2)
     if(dx*dx+dz*dz<r*r || height(px,pz)>-.47 ||
        height(px+r*c,pz-r*s)>-.24 || height(px-r*c,pz+r*s)>-.24)return false

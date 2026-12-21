@@ -232,6 +232,7 @@ export function play(camera,rabbit,trees,onQuality) {
   }
   function update(dt,time){
     const trip=controls.ride
+    if(trip?.animate)return trip.animate(dt,time,camera)
     if(trip){
       air=vertical=speed=0
       ground=trip.y-.013

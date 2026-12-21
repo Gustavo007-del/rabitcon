@@ -34,6 +34,21 @@ export const cabins = [
 ]
 export const lightDir = new THREE.Vector3(-.84,.33,-.54).normalize()
 export const lake = {x:27,z:-150,rx:123,rz:69}
+export const gameTable = {x:-56,z:-96,width:4,depth:1}
+export const skiff = {x:gameTable.x,z:gameTable.z-4.5}
+export const gangway = {x:gameTable.x,startZ:gameTable.z+gameTable.depth/2,endZ:skiff.z+.65,width:1.36,y:.41}
+export const counterWidth = (gameTable.width-gangway.width)/2
+export function onGangway(x,z,margin=0) {
+  return z<=gangway.startZ+margin && z>=gangway.endZ-margin && Math.abs(x-gangway.x)<=gangway.width/2+margin
+}
+export function nearGameTable(x,z) {
+  return Math.hypot(x-gameTable.x,z-gameTable.z)<=3
+}
+function atTable(x,z,margin) {
+  const dx=Math.abs(x-gameTable.x)
+  return dx>gangway.width/2-margin && dx<gameTable.width/2+margin &&
+    Math.abs(z-gameTable.z)<gameTable.depth/2+margin
+}
 export function shore(x,z) {
   const a=(x-lake.x)/lake.rx, b=(z-lake.z)/lake.rz
   return (Math.sqrt(a*a+b*b)-1)*69 + noise(x*.022,z*.026)*7.2 +
@@ -155,6 +170,7 @@ export function cabinAt(x,z){
 }
 export function floorHeight(x,z){
   if(onDock(x,z))return dock.y
+  if(onGangway(x,z))return gangway.y
   const h=cabins[cabinAt(x,z)]
   return h ? h[5]-.025+.112*h[3] : deckFloor(x,z,height(x,z))
 }
@@ -195,8 +211,13 @@ export function collisions(trees) {
     return false
   }
   function clear(x,z,doors) {
+    if(onGangway(x,z)){
+      // Leave room for the rabbit between the ropes and stop at the last plank.
+      return Math.abs(x-gangway.x)<=gangway.width/2-.28 && z>=gangway.endZ+.16
+    }
     return Math.abs(x)<282 && Math.abs(z)<282 && (height(x,z)>.044 || onDock(x,z)) &&
-      !insideCabin(x,z,.23,doors) && !hitsTree(x,z) && !stationBarrier(x,z) && !dockBarrier(x,z)
+      !insideCabin(x,z,.23,doors) && !hitsTree(x,z) && !stationBarrier(x,z) && !dockBarrier(x,z) &&
+      !atTable(x,z,.23)
   }
   return {hitsTree,clear}
 }

@@ -8,6 +8,7 @@ import {createVines} from './vines.js'
 import {cabinDoors} from './doors.js'
 import {createZipline} from './zipline.js'
 import {createBoat} from './boat.js'
+import {createGameCenter} from './game-center.js'
 
 export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZipline,drawBoat}) {
   const players = new Map()
@@ -16,6 +17,7 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
   const doors=cabinDoors(controls,rabbit,send)
   const line=createZipline({controls,rabbit,players,send,draw:drawZipline})
   const boat=createBoat({controls,players,send,draw:drawBoat})
+  const gameCenter=createGameCenter(controls,rabbit)
   const chat = createChat({stop:controls.stop,send})
   const vines = createVines(scene,controls,players,send)
   const solo = {id:'solo',name:'Rabbit',self:true,color:'#ffdfa2'}
@@ -39,6 +41,7 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
     else if(e.code==='KeyE'){
       if(!$('zipline').hidden)line.board()
       else if(!$('boating').hidden)boat.use()
+      else if(!$('play-game').hidden)gameCenter.open()
       else doors.use()
     }
     else if (e.code === 'KeyV' && me) vines.cast()
@@ -51,6 +54,7 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
     chat.refresh(me,[...players.values()],state)
   }
   function status(state) {
+    gameCenter.end()
     if(state==='expired'||state==='occupied') gate.lock(state)
     else gate.waiting(state)
     if (me) chat.event('Connection lost. Playing solo while we reconnect.')
@@ -180,6 +184,7 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
   function update(dt,time) {
     vines.update()
     doors.update()
+    gameCenter.update()
     move()
     visitors.update(dt,time,chat.speaking)
   }

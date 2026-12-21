@@ -6,6 +6,26 @@
 .interaction svg{color:#ffe3ab;width:19px}
 .interaction kbd{border:1px solid #fff7;border-radius:6px;padding:2px 6px;font:12px "Segoe UI",sans-serif}
 .interaction:hover{background:#14281edf}
+#play-game{background:#07343999;backdrop-filter:blur(12px);min-height:46px;box-shadow:inset 0 0 0 1px #92ffead1,0 0 15px #35f5c85c}
+#play-game:hover{background:#073439cc}
+#game-center{
+  width:100%;height:100%;max-width:none;max-height:none;border:0;border-radius:0;
+  text-align:center;background:linear-gradient(#143a4280,#06272eef);
+  backdrop-filter:blur(10px);padding:20px;
+}
+#game-center[open]{display:flex;flex-direction:column;align-items:center;justify-content:safe center}
+#archer-voyage{padding:0;border:0;box-shadow:none;background:transparent;backdrop-filter:none}
+#game-center::backdrop,#archer-voyage::backdrop{background:transparent;backdrop-filter:none}
+#app:has(:is(#game-center,#archer-voyage)[open]) #hud{visibility:hidden}
+#game-title{margin:0 0 clamp(12px,3vh,28px);width:min(620px,100%,105dvh)}
+#game-title img{display:block;width:100%;filter:drop-shadow(0 8px 14px #0b282c99)}
+#game-center button{
+  width:min(250px,100%);padding:15px 20px;border-radius:30px;border:1px solid #fff6;
+  font-size:16px;font-weight:600;background:#ffffff15;
+}
+#game-center #start-game{background:#ffe3aa;color:#273b30;opacity:.7;cursor:default}
+#end-game{margin-top:14px}
+#game-center #end-game:hover{background:#ffffff30}
 .interaction:disabled{opacity:.76;cursor:default}
 #zipline:disabled kbd{display:none}
 #boating{flex-direction:column;gap:7px;padding:10px;border-radius:19px;max-width:calc(100vw - 2 * var(--pad))}

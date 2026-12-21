@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { asset, height, cabins, random, shore } from './world.js'
+import { asset, height, cabins, onGangway, random, shore } from './world.js'
 import { meshShader, optics, u } from './nature.js'
 
 async function model(name){
@@ -185,15 +185,20 @@ export function banks(scene,uniforms){
     d.position.set(x,height(x,z)-scale*.17,z)
     d.scale.set(scale,.74*scale,scale*.69)
     d.rotation.set(rnd()*.42,rnd()*6.28,rnd()*.39)
-    d.updateMatrix()
-    stones.setMatrixAt(index,d.matrix)
-    stones.setColorAt(index,new THREE.Color().setScalar(.09+rnd()*.32))
-    index++
+    // Consume the same random values to preserve the rest of the shoreline.
+    const shade=.09+rnd()*.32
+    if(!onGangway(x,z,scale+.4)){
+      d.updateMatrix()
+      stones.setMatrixAt(index,d.matrix)
+      stones.setColorAt(index,new THREE.Color().setScalar(shade))
+      index++
+    }
     if(beach>1.7 || beach<-.45 || rnd()>.39)continue
     for(let j=0;j<55;j++){
       const a=x+rnd()*1.5-.75,b=z+rnd()*1.5-.75,y=height(a,b)-.075
       const tint=rnd(),h=.25+rnd()*.49,w=.006+rnd()*.008
       const lean=rnd()*.36-.11,slant=rnd()*.09-.045
+      if(onGangway(a,b,.2))continue
       const A=[a-w,y,b],B=[a+w,y,b],C=[a+.26*lean-w*.7,y+h*.52,b+slant],D=[C[0]+w*1.4,C[1],C[2]]
       const mid=[.13+.26*tint,.15+.17*tint,.024+.034*tint],root=[.043,.046,.016]
       pos.push(...A,...B,...C,...B,...D,...C,...C,...D,a+lean,y+h,b+slant*2)
