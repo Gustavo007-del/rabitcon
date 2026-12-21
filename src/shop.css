@@ -45,8 +45,13 @@
 .shop-filters button:hover,.shop-close.circle:hover{background:#fff2cd21}
 .shop-filters button[aria-pressed=true]{background:var(--gold);color:#25352a}
 .shop-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));list-style:none;gap:12px;padding:0}
-.shop-grid li{display:grid;gap:8px}
-.shop-grid img{width:100%}
+.shop-grid li{display:grid;gap:8px;padding:10px;background:#ffffff0b;border:1px solid #fff4d529;border-radius:16px}
+.shop-grid img{width:100%;border-radius:11px}
+.shop-grid strong{font:normal 19px Georgia,serif}
+.shop-grid span{font-size:12px;color:#fff4dbb8}
+.shop-grid button{padding:9px;border-radius:12px;background:var(--gold);color:#25352a;font-weight:700}
+.shop-grid button:disabled{opacity:.65;cursor:default}
+.shop-notice{min-height:20px;color:var(--gold);font-size:12px}
 .shop-empty{text-align:center;padding:19px 0 12px;background:radial-gradient(ellipse at center,#f2cd7911,transparent 68%)}
 #shop .shop-art{width:min(288px,90%);margin:auto}
 #shop .shop-empty h3{

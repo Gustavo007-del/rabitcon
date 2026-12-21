@@ -1,5 +1,6 @@
 import {$} from './play.js'
 import './account.css'
+import {setRabbitGender} from './rabbit.js'
 
 async function request(data) {
   const response=await fetch('/api/account', {
@@ -13,7 +14,7 @@ async function request(data) {
 }
 
 export function accountGate(controls,rabbit) {
-  if(location.protocol==='file:')return {ready:Promise.resolve(),enter(){},lock(){},waiting(){}}
+  if(location.protocol==='file:')return {ready:Promise.resolve(),enter(){},lock(){},waiting(){},get profile(){return null},setProfile(){}}
   const modal=$('welcome'), form=$('account-form'), fields=$('account-fields')
   const submit=$('enter'), mode=$('account-mode'), message=$('account-error')
   const field=name=>form.elements.namedItem(name)
@@ -36,6 +37,8 @@ export function accountGate(controls,rabbit) {
       const input=field(name)
       input.disabled=input.parentElement.hidden=login
     }
+    form.querySelector('.gender-choice').hidden=login
+    for(const input of form.querySelectorAll('[name=gender]'))input.disabled=login
     field('username').placeholder=login?'Your username':'Choose a unique username'
     field('password').value=''
     field('password').autocomplete=login?'current-password':'new-password'
@@ -66,6 +69,7 @@ export function accountGate(controls,rabbit) {
     form.reset()
     $('hud').hidden=false
     rabbit.root.visible=true
+    setRabbitGender(rabbit,identity.gender)
     $('account-row').hidden=false
     $('account-name').textContent='@'+identity.username
   }
@@ -116,5 +120,5 @@ export function accountGate(controls,rabbit) {
     layout(false)
     error('Could not check your session. Try logging in.')
   })
-  return {ready,enter,lock,waiting}
+  return {ready,enter,lock,waiting,get profile(){return player},setProfile(value){player=value}}
 }

@@ -23,8 +23,8 @@ header{position:absolute;top:max(24px,env(safe-area-inset-top),3.6vh);left:var(-
 .brand img{width:1.58em;filter:drop-shadow(0 1px 4px #0003)}
 .tools{gap:11px}
 svg{display:block;width:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.circle,#north{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#1b292e47;box-shadow:inset 0 0 0 1px #ffffff52,0 3px 9px #1f231a0d;backdrop-filter:blur(13px)}
-.circle:hover,#north:hover{background:#17292cb0}
+.circle{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#1b292e47;box-shadow:inset 0 0 0 1px #ffffff52,0 3px 9px #1f231a0d;backdrop-filter:blur(13px)}
+.circle:hover{background:#17292cb0}
 .on,[aria-pressed=true] .off{display:none}
 [aria-pressed=true] .on{display:block}
 #instructions{position:absolute;bottom:calc(4.45vh + 5px);left:50%;transform:translateX(-50%);gap:clamp(14px,2vw,36px);font:500 14px/1.25 "Segoe UI",Arial,sans-serif;white-space:nowrap;color:#fffef8;text-shadow:0 1px 5px #172514c9;transition:opacity .6s,translate .6s}
@@ -34,9 +34,6 @@ svg{display:block;width:21px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .key-group{gap:4px}
 kbd{font:500 13px "Segoe UI",Arial,sans-serif;display:inline-grid;place-items:center;min-width:25px;height:26px;padding:0 7px;border-radius:6px;border:1px solid #fff9;border-bottom-width:2px;box-shadow:0 2px 5px #15190926;background:#27312459;backdrop-filter:blur(8px)}
 .key-group kbd{padding:0 4px}
-#north{position:absolute;bottom:var(--pad);left:var(--pad);background:#18241e47;width:76px;height:76px;box-shadow:none;backdrop-filter:blur(6px)}
-#north svg{width:100%;height:100%}
-#north text{font-weight:600;fill:white;stroke:none;font-size:14px}
 #loader{display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at 48% 36%,#506253,#1d302d 82%);transition:opacity .6s,visibility .6s}
 #loader.loaded{opacity:0;visibility:hidden;pointer-events:none}
 #loader img{width:64px}
@@ -73,7 +70,6 @@ dd{text-align:right;color:#ffffffb3}
   .circle svg{width:18px}
   #touch,.mobile{display:block}
   #instructions,#bindings,.row:has(#hints){display:none}
-  #north{top:77px;bottom:auto;width:53px;height:53px}
   #joystick,#jump{position:absolute;bottom:max(30px,env(safe-area-inset-bottom));box-shadow:inset 0 0 0 1px #ffffff8a;background:#1b292e44;border-radius:50%}
   #joystick{left:26px;width:105px;height:105px;display:grid;place-items:center}
   #joystick i{display:block;width:44px;height:44px;border-radius:50%;background:#ffffff99}

@@ -16,12 +16,13 @@ test('register, authenticate, restore profile and reject duplicate or unauthenti
   const base='http://127.0.0.1:'+server.address().port
   t.after(async()=>{meadow.close();server.close();await auth.close()})
   const post=(body,cookie='')=>fetch(base,{method:'POST',headers:{origin:base,'Content-Type':'application/json',cookie},body:JSON.stringify(body)})
-  const user={username:'qa_'+randomBytes(7).toString('hex'),name:'Fern',password:'x',action:'register'}
+  const user={username:'qa_'+randomBytes(7).toString('hex'),name:'Fern',password:'🌸\n A',gender:'female',action:'register'}
   assert.equal((await post({...user,password:''})).status,400)
   const result=await post(user)
   assert.equal(result.status,200)
   const {player}=await result.json()
   assert.equal(player.name,'Fern')
+  assert.equal(player.gender,'female')
   assert.deepEqual([player.level,player.xp,player.unlockedItems,player.progression],[1,0,[],{}])
   assert.equal((await post({...user,username:user.username.toUpperCase()})).status,409)
   assert.equal((await post({...user,action:'login',password:'y'})).status,401)
@@ -41,6 +42,8 @@ test('register, authenticate, restore profile and reject duplicate or unauthenti
   assert.equal(welcome.self.id,player.id)
   assert.equal(welcome.self.name,player.name)
   assert.equal(welcome.self.username,user.username)
+  assert.equal(welcome.self.gender,'female')
+  assert.equal(welcome.self.color,'#f6bdd5')
   assert.equal((await once(await open(cookie),'close'))[0],4409)
   first.close()
   await once(first,'close')
@@ -51,4 +54,36 @@ test('register, authenticate, restore profile and reject duplicate or unauthenti
   const restored=(await login.json()).player
   assert.deepEqual({...restored,lastLogin:player.lastLogin},player)
   await post({action:'logout'},login.headers.get('set-cookie').split(';')[0])
+})
+
+test('jetpack purchase is persistent and charged only once',async t=>{
+  const auth=accounts({filename:':memory:',secure:false})
+  const server=createServer(auth.handle)
+  const meadow=attachMeadow(server,{authenticate:auth.authenticate})
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(async()=>{meadow.close();server.close();await auth.close()})
+  const base='http://127.0.0.1:'+server.address().port
+  const post=(body,cookie='')=>fetch(base,{method:'POST',headers:{origin:base,'Content-Type':'application/json',cookie},body:JSON.stringify(body)})
+  const registered=await post({action:'register',username:'pilot_'+randomBytes(5).toString('hex'),name:'Pilot',gender:'other',password:'x'})
+  assert.equal(registered.status,200)
+  const cookie=registered.headers.get('set-cookie').split(';')[0]
+  const buy=()=>post({action:'purchase',productId:'jetpack'},cookie)
+  const first=await buy()
+  assert.equal(first.status,200)
+  assert.equal((await first.json()).player.balance,200)
+  const again=await buy()
+  assert.equal(again.status,200)
+  const persisted=(await again.json()).player
+  assert.deepEqual(persisted.unlockedItems,['jetpack'])
+  assert.equal(persisted.balance,200)
+  assert.equal((await post({action:'purchase',productId:'unknown'},cookie)).status,400)
+  assert.equal((await buy().then(r=>r.json())).player.id,persisted.id)
+  const socket=new WebSocket(base.replace('http','ws')+'/meadow',{origin:base,headers:{cookie}})
+  await once(socket,'open')
+  socket.send(JSON.stringify({type:'hello'}))
+  const welcome=JSON.parse((await once(socket,'message'))[0])
+  assert.equal(welcome.self.jetpack,true)
+  socket.close()
+  await once(socket,'close')
 })

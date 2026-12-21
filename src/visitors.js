@@ -1,5 +1,6 @@
 import {Vector3} from 'three'
 import {createPeerRabbit} from './rabbit.js'
+import {setRabbitGender} from './rabbit.js'
 import {shopWall} from './shop-site.js'
 import {floorHeight, height, insideCabin, mix} from './world.js'
 
@@ -96,6 +97,8 @@ export function createVisitors(scene,camera,rabbit,doors) {
     }
     if (visitors.has(player.id)) return
     const avatar = createPeerRabbit()
+    setRabbitGender(avatar,player.gender)
+    avatar.setJetpack?.(player.jetpack)
     avatar.root.rotation.y = player.yaw
     avatar.root.position.set(player.x,height(player.x,player.z)+player.air+.013,player.z)
     scene.add(avatar.root)
@@ -114,6 +117,8 @@ export function createVisitors(scene,camera,rabbit,doors) {
     own = null
     for (const id of visitors.keys()) remove(id)
   }
+  function jetpack(id,owned){visitors.get(id)?.avatar.setJetpack?.(owned)}
+  function act(id,kind,until){visitors.get(id)?.avatar.act?.(kind,until)}
   function say(player,text) {
     const plate = player.self ? own : visitors.get(player.id)?.label
     if (!plate) return
@@ -207,5 +212,5 @@ export function createVisitors(scene,camera,rabbit,doors) {
     if (labels.length) placeLabels()
     directions(now)
   }
-  return {add,remove,clear,say,update}
+  return {add,remove,clear,say,update,jetpack,act}
 }

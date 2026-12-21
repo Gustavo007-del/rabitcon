@@ -32,7 +32,9 @@ test('the shop has a clear approach from the ridge and a solid footprint',()=>{
   assert.ok(crossesWall({x,z},...at(0,-2.5),[]))
 })
 
-test('the store has four categories and no initial products',()=>{
+test('the store has four categories and a priced jetpack',()=>{
   assert.deepEqual(Object.keys(categories),['accessories','skins','decorations','consumables'])
-  assert.deepEqual(products,[])
+  assert.equal(products.length,1)
+  assert.equal(products[0].id,'jetpack')
+  assert.equal(products[0].price.amount,300)
 })

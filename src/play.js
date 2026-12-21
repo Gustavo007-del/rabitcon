@@ -5,8 +5,25 @@ import {shopWall} from './shop-site.js'
 
 export const $=id=>document.getElementById(id)
 function soundscape() {
-  let ctx, volume
+  let muted=false
+  try{muted=localStorage.getItem('rabitcon-muted')==='true'}catch{}
+  let ctx, volume,enabled=!muted,lastStep=0,rocket
   const button=$('audio')
+  button.ariaPressed=String(enabled)
+  button.title=button.ariaLabel=enabled?'Mute world sounds':'Enable world sounds'
+  function tone(frequency,duration=.13,gain=.055,type='sine',end=frequency*.65){
+    if(!enabled||!ctx||ctx.state!=='running')return
+    const time=ctx.currentTime,osc=ctx.createOscillator(),env=ctx.createGain()
+    osc.type=type;osc.frequency.setValueAtTime(frequency,time)
+    osc.frequency.exponentialRampToValueAtTime(Math.max(30,end),time+duration)
+    env.gain.setValueAtTime(.0001,time)
+    env.gain.exponentialRampToValueAtTime(gain,time+.012)
+    env.gain.exponentialRampToValueAtTime(.0001,time+duration)
+    osc.connect(env).connect(volume);osc.start(time);osc.stop(time+duration+.01)
+  }
+  function unlock(){if(enabled){if(!ctx)start();else ctx.resume().catch(()=>{})}}
+  window.addEventListener('pointerdown',unlock,{once:true,capture:true})
+  window.addEventListener('keydown',unlock,{once:true,capture:true})
   function chirp() {
     if(ctx.state==='running'){
       const pitch=1850+Math.random()*1420
@@ -51,15 +68,25 @@ function soundscape() {
       breeze.start()
     }
     source.start()
+    rocket=ctx.createOscillator()
+    const rumble=ctx.createGain()
+    rocket.type='sawtooth';rocket.frequency.value=55
+    rumble.gain.value=0
+    rocket.connect(rumble).connect(volume);rocket.start()
+    rocket.rumble=rumble
     setTimeout(chirp,500)
   }
   button.onclick=async ()=>{
-    if(!ctx)start()
-    if(button.ariaPressed==='true')await ctx.suspend()
-    else await ctx.resume()
-    button.ariaPressed=String(ctx.state==='running')
-    button.title=button.ariaLabel=ctx.state==='running'?'Mute nature sounds':'Enable nature sounds'
+    enabled=!enabled
+    try{localStorage.setItem('rabitcon-muted',String(!enabled))}catch{}
+    if(enabled)unlock()
+    else if(ctx)await ctx.suspend()
+    button.ariaPressed=String(enabled)
+    button.title=button.ariaLabel=enabled?'Mute world sounds':'Enable world sounds'
   }
+  return {jump:()=>tone(365,.19,.095,'triangle',165),land:()=>tone(95,.11,.055,'triangle',48),
+    step:()=>{const now=performance.now();if(now-lastStep>260){lastStep=now;tone(120,.055,.016,'triangle',72)}},
+    boost(on){if(rocket&&ctx?.state==='running')rocket.rumble.gain.setTargetAtTime(on&&enabled ? .035 : 0,ctx.currentTime,.07)}}
 }
 
 export function play(camera,rabbit,trees,onQuality) {
@@ -85,7 +112,7 @@ export function play(camera,rabbit,trees,onQuality) {
     hideAt=Infinity
   }
   const controls={
-    update,place,stop,clear,axes,rooted:false,ride:null,doors:[],
+    update,place,stop,clear,axes,rooted:false,ride:null,doors:[],jetpack:false,
     face(x,z){
       const p=hero.position
       yaw=Math.atan2(p.x-x,p.z-z)
@@ -121,7 +148,6 @@ export function play(camera,rabbit,trees,onQuality) {
   }
   $('zoom').oninput=()=>zoom=Number($('zoom').value)
   const north=()=>{yaw=0;pitch=.14}
-  $('north').onclick=north
   const full=async ()=>{
     if(document.fullscreenElement)await document.exitFullscreen()
     else await document.documentElement.requestFullscreen()
@@ -132,9 +158,11 @@ export function play(camera,rabbit,trees,onQuality) {
     $('fullscreen').ariaPressed=String(!!document.fullscreenElement)
     $('fullscreen').ariaLabel=document.fullscreenElement?'Exit fullscreen':'Enter fullscreen'
   }
-  soundscape()
-  const jump=()=>{if(!controls.rooted && !controls.ride && air===0)vertical=5.32}
-  $('jump').onpointerdown=jump
+  const sounds=soundscape()
+  let touchBoost=false,wasAir=0
+  const jump=()=>{if(!controls.rooted && !controls.ride && air===0){vertical=5.32;sounds.jump()}}
+  $('jump').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);touchBoost=true;jump()}
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])$('jump').addEventListener(type,()=>touchBoost=false)
   window.addEventListener('keydown',e=>{
     if(document.querySelector('dialog[open]') || e.ctrlKey || e.altKey || e.metaKey || e.isComposing)return
     if(e.code==='Space' && e.target.tagName==='BUTTON')return
@@ -179,6 +207,8 @@ export function play(camera,rabbit,trees,onQuality) {
   const joy=$('joystick'), held=new Set()
   function stop(){
     keys.clear()
+    touchBoost=false
+    sounds.boost(false)
     if(drag && el.hasPointerCapture(drag.pointerId))el.releasePointerCapture(drag.pointerId)
     drag=null
     for(const id of held)if(joy.hasPointerCapture(id))joy.releasePointerCapture(id)
@@ -224,9 +254,16 @@ export function play(camera,rabbit,trees,onQuality) {
       if(hideAt===Infinity)hideAt=time+4
     }
     if(time>hideAt)hints.classList.add('dim')
-    vertical-=dt*15.7
-    air=Math.max(0,air+vertical*dt)
+    const boosting=controls.jetpack && (keys.has('Space')||touchBoost) && !controls.rooted
+    vertical+=dt*(boosting?24:-15.7)
+    vertical=clamp(vertical,-8,8)
+    air=clamp(air+vertical*dt,0,16)
     if(air===0)vertical=0
+    if(air===16)vertical=Math.min(vertical,0)
+    if(wasAir>.09 && air===0)sounds.land()
+    wasAir=air
+    sounds.boost(boosting)
+    if(speed>.9 && air<.03)sounds.step()
     const surface=floorHeight(p.x,p.z)
     p.y=surface+air+.013
     ground=mix(ground,surface,1-Math.exp(-dt*14))
@@ -292,7 +329,6 @@ export function play(camera,rabbit,trees,onQuality) {
     const correction=Math.atan2(actual*Math.sin(tilt)+rise,actual*Math.cos(tilt))-tilt
     camera.rotation.set(-viewPitch-correction,viewYaw,0,'YXZ')
     camera.updateMatrixWorld()
-    $('north').firstElementChild.style.transform='rotate('+viewYaw+'rad)'
   }
   return controls
 }

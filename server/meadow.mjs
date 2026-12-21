@@ -14,12 +14,12 @@ const maxPlayers = 64
 const sessionLifetime = 90000
 const startPose = { yaw: -1.18, speed: 0, air: 0 }
 
-function makePlayer(online, {id,name,username}) {
+function makePlayer(online, {id,name,username,gender,unlockedItems=[]}) {
   const inUse = new Set([...online.values()].map(peer => peer.player.color))
   const unused = colors.filter(color => !inUse.has(color))
   const palette = unused.length ? unused : colors
-  const color = palette[randomInt(palette.length)]
-  return { id, name, username, color, ...spawn(online), ...startPose, voice: false }
+  const color = gender==='female' ? '#f6bdd5' : palette[randomInt(palette.length)]
+  return { id, name, username, gender, color, jetpack:unlockedItems.includes('jetpack'), ...spawn(online), ...startPose, voice: false }
 }
 
 function pose({ player: { id, x, z, yaw, speed, air } }) {
@@ -100,6 +100,11 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
     if(event.type==='door'){
       if(doors[event.cabin]?.at>=event.at)return
       doors[event.cabin]=event
+      return broadcast(event)
+    }
+    if(event.type==='jetpack'){
+      const peer=online.get(event.id)||remote.get(event.id)
+      if(peer)peer.player.jetpack=event.owned
       return broadcast(event)
     }
     if(event.type==='vine'){
@@ -220,7 +225,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
       return true
     }
     let peer, joining = false, renew
-    const frames = bucket(240, 75), invalid = bucket(6, .5), allowVine=bucket(2,1)
+    const frames = bucket(240, 75), invalid = bucket(6, .5), allowVine=bucket(2,1),allowAction=bucket(2,.7)
     let casting=false
     const allowDoor=bucket(2,1.6)
     const allowRide=bucket(2,.5)
@@ -255,6 +260,9 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
         return socket.close(result.full ? 1013 : 4002, result.full ? 'Meadow full' : 'Session expired')
       }
       const {player,owner,claim,resumed,rotated,players}=result
+      const ownsJetpack=identity.unlockedItems?.includes('jetpack')||false
+      const updateJetpack=player.jetpack!==ownsJetpack
+      player.jetpack=ownsJetpack
       receive(claim)
       remote.clear()
       for(const p of players) if(!online.has(p.id)) remote.set(p.id,{player:p})
@@ -263,6 +271,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
         allowChat:bucket(5,1),allowVoice:bucket(6,1),allowSignal:bucket(180,45),allowReset:bucket(3,1)
       }
       online.set(player.id,peer)
+      if(updateJetpack)shared.jetpack(peer,ownsJetpack).then(event=>{if(event)receive(event)},()=>socket.close(1012,'Rejoining meadow'))
       if(socket.readyState !== WebSocket.OPEN) return leave()
       for(const state of result.doors)if(!(doors[state.cabin]?.at>state.at))doors[state.cabin]=state
       if(result.boat.rev>boat.rev)boat=result.boat
@@ -291,6 +300,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
         return socket.close(1013, 'Meadow full')
       }
       const player = resumed ? saved.player : makePlayer(online, identity)
+      player.jetpack=identity.unlockedItems?.includes('jetpack')||false
       delete player.vine
       delete player.ride
       if (resumed) Object.assign(player, spawn(online, player))
@@ -406,17 +416,43 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
           },()=>socket.close(1012,'Rejoining meadow'))
           return
         }
+        case 'action': {
+          if(!allowAction()||player.vine?.until>Date.now()||player.ride||player.aboard)return
+          if(!['wave','bow','kiss'].includes(msg.action))return malformed()
+          let target
+          if(msg.action==='kiss'){
+            target=(online.get(msg.target)||remote.get(msg.target))?.player
+            if(!target||target.id===player.id||target.ride||target.aboard||target.vine?.until>Date.now()||
+              Math.hypot(target.x-player.x,target.z-player.z)>3.2)return error('Move closer to a free rabbit.')
+          }
+          const event={type:'action',id:player.id,action:msg.action,target:target?.id,at:Date.now()}
+          if(shared)shared.publish(event)
+          return broadcast(event)
+        }
         case 'move': {
           if(player.vine?.until>Date.now())return
           const { x, z, yaw, speed, air } = msg
           if (![x, z, yaw, speed, air].every(Number.isFinite) ||
-            speed < 0 || speed > 9.01 || air < 0 || air > 1.1 || !walkable(x, z,doors) ||
+            speed < 0 || speed > 9.01 || air < 0 || air > (player.jetpack?16.01:1.1) ||
+            air-player.air>Math.max(.8,(performance.now()-peer.lastMove)*.012) || !walkable(x, z,doors) ||
             !peer.distance(Math.hypot(x - player.x, z - player.z)) || crossesWall(player,x,z,doors)) {
             return reply({ type: 'position', player })
           }
           Object.assign(player, { x, z, yaw: yaw % (2 * Math.PI), speed, air })
           peer.lastMove = performance.now()
           changes.add(peer)
+          return
+        }
+        case 'jetpack': {
+          authorize().then(ok=>{
+            if(!ok||peer.socket!==socket)return
+            const owned=identity.unlockedItems.includes('jetpack')
+            if(player.jetpack===owned)return
+            player.jetpack=owned
+            const event={type:'jetpack',id:player.id,owned}
+            if(shared)shared.jetpack(peer,owned).then(result=>{if(result)receive(result)},()=>socket.close(1012,'Please reconnect'))
+            else receive(event)
+          }).catch(()=>socket.close(1012,'Please reconnect'))
           return
         }
         case 'reset':

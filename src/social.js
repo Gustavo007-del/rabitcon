@@ -9,28 +9,33 @@ import {cabinDoors} from './doors.js'
 import {createZipline} from './zipline.js'
 import {createBoat} from './boat.js'
 import {createShop} from './shop.js'
+import {createMinimap} from './minimap.js'
+import {createActions} from './actions.js'
 
 export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZipline,drawBoat}) {
   const players = new Map()
   const visitors = createVisitors(scene,camera,rabbit,controls.doors)
   const send = packet => network.send(packet)
   const doors=cabinDoors(controls,rabbit,send)
-  const store=createShop(controls,rabbit)
+  const store=createShop(controls,rabbit,gate,owned=>{
+    controls.jetpack=owned
+    rabbit.setJetpack?.(owned)
+    if(me)send({type:'jetpack'})
+  })
   const line=createZipline({controls,rabbit,players,send,draw:drawZipline})
   const boat=createBoat({controls,players,send,draw:drawBoat})
   const chat = createChat({stop:controls.stop,send})
   const vines = createVines(scene,controls,players,send)
   const solo = {id:'solo',name:'Rabbit',self:true,color:'#ffdfa2'}
   let me, lastMove, sentAt = 0, resetting = false
-  const map = createMap({
-    trees, onOpen:controls.stop, onFace:controls.face,getBoat:boat.position,
-    getPlayers:() => {
+  const mapPlayers=()=>{
       const {x,z} = rabbit.root.position
       const local = {...(me || solo), x,z,yaw:controls.yaw}
       return [local,...[...players.values()].filter(p=>!p.self).map(p=>p.trip?{...p,...p.trip}:p)]
-    }
-  })
-  $('map-button').onclick = map.open
+  }
+  const map = createMap({trees,onOpen:controls.stop,onFace:controls.face,getBoat:boat.position,getPlayers:mapPlayers})
+  const minimap=createMinimap({trees,getPlayers:()=>mapPlayers(),getBoat:boat.position,open:map.open})
+  const actions=createActions({players,rabbit,camera,send,getMe:()=>me})
   window.addEventListener('keydown',e=>{
     if (e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || !e.code) return
     if (e.code === 'KeyM' && map.dialog.open) return map.close()
@@ -66,6 +71,7 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
     doors.sync(null)
     players.clear()
     visitors.clear()
+    actions.clear()
     refresh(state)
   }
   function add(player) {
@@ -98,6 +104,7 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
       case 'welcome':
         doors.sync(packet.doors)
         gate.enter(packet.self)
+        store.sync()
         if (packet.rotated && me?.id === packet.self.id) return renew(packet)
         me = {...packet.self,self:true}
         controls.place(me)
@@ -117,6 +124,13 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
         return line.receive(packet)
       case 'zipline-error':return line.error(packet.message)
       case 'door':return doors.receive(packet)
+      case 'jetpack':
+        if(player){player.jetpack=packet.owned;visitors.jetpack(packet.id,packet.owned)}
+        return
+      case 'action':
+        if(player)visitors.act(packet.id,packet.action,performance.now()+1700)
+        if(packet.action==='kiss'&&packet.target)visitors.act(packet.target,'kiss',performance.now()+1700)
+        return actions.receive(packet)
       case 'door-error':return doors.notice(packet.message)
       case 'vine':
         if(packet.id===me?.id){resetting=false;lastMove=undefined}
@@ -168,7 +182,7 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
     if (!me || controls.rooted || controls.ride || resetting || (!stop && now-sentAt < 65)) return
     const pose = controls.pose()
     if (pose.speed < .01) pose.speed = 0
-    if (stop) pose.speed = pose.air = 0
+    if (stop) pose.speed = 0
     if (lastMove && !pose.speed && !pose.air && !lastMove.speed && !lastMove.air &&
       Math.abs(lastMove.x-pose.x)+Math.abs(lastMove.z-pose.z)+Math.abs(lastMove.yaw-pose.yaw) < .001) return
     if (send({type:'move', ...pose})) {
@@ -185,6 +199,8 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
     vines.update()
     doors.update()
     store.update(me)
+    minimap.update(performance.now())
+    actions.update(performance.now())
     move()
     visitors.update(dt,time,chat.speaking)
   }

@@ -1,0 +1,9 @@
+#actions-menu{position:absolute;right:var(--pad);bottom:calc(var(--pad) + 69px);width:min(242px,82vw);padding:12px;border:1px solid #fff2ce73;border-radius:20px;background:#1b3028df;box-shadow:0 12px 40px #15282065;backdrop-filter:blur(12px);pointer-events:auto;display:grid;gap:5px}
+#actions-menu button{padding:10px 12px;border-radius:12px;text-align:left;color:#fff6e4}
+#actions-menu button:hover{background:#fff0c32a}
+#actions-menu .actions-nearby{max-height:165px;overflow:auto;border-top:1px solid #fff3d32b;margin-top:5px;padding-top:5px}
+#actions-menu .actions-nearby:empty::after{content:'No rabbit close enough to kiss';display:block;padding:10px;color:#fff8e5a4;font-size:12px}
+.action-heart{position:absolute;z-index:5;pointer-events:none;color:#ffd4dc;font-size:28px;text-shadow:0 2px 9px #632a45;animation:heart-rise 1.7s ease-out forwards}
+@keyframes heart-rise{from{opacity:0;translate:0 8px;scale:.6}15%{opacity:1}to{opacity:0;translate:0 -42px;scale:1.25}}
+@media(max-width:720px),(pointer:coarse){#actions-menu{bottom:84px;right:17px}#meadow-tools #actions-button{font-size:12px;padding-inline:10px}}
+@media(prefers-reduced-motion:reduce){.action-heart{animation:none;opacity:1}}

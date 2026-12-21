@@ -42,12 +42,27 @@ export async function buildShop(scene,timber,seeds){
   scene.add(store)
 }
 
-export function createShop(controls,rabbit){
+export function createShop(controls,rabbit,gate,onJetpack){
   const dialog=document.getElementById('shop'),open=document.getElementById('shop-open')
   const filters=dialog.querySelector('.shop-filters'),grid=dialog.querySelector('.shop-grid')
   const empty=dialog.querySelector('.shop-empty')
   const solo=location.protocol==='file:'
-  let next=0
+  let next=0,busy=false,soloProfile={balance:500,unlockedItems:[]}
+  const balance=dialog.querySelector('.shop-balance'),notice=document.createElement('p')
+  notice.className='shop-notice';notice.setAttribute('role','status')
+  grid.after(notice)
+  function profile(){
+    if(!solo)return gate.profile
+    try {return JSON.parse(localStorage.getItem('rabitcon-solo-shop'))||soloProfile}
+    catch {return soloProfile}
+  }
+  function sync(){
+    const state=profile()
+    balance.lastElementChild.textContent=state?.balance??'—'
+    balance.ariaLabel='Balance '+(state?.balance??'unavailable')+' Meadow coins'
+    onJetpack(Boolean(state?.unlockedItems?.includes('jetpack')))
+    filter(filters.querySelector('[aria-pressed=true]')?.value||'all')
+  }
   function filter(category){
     for(const button of filters.children)button.setAttribute('aria-pressed',String(button.value===category))
     const visible=products.filter(p=>category==='all'||p.category===category)
@@ -55,12 +70,42 @@ export function createShop(controls,rabbit){
       const card=document.createElement('li'),image=document.createElement('img')
       image.src=asset(p.preview)
       image.alt=''
-      card.append(image,p.name)
+      const title=document.createElement('strong'),price=document.createElement('span'),buy=document.createElement('button')
+      title.textContent=p.name
+      price.textContent=p.price.amount+' '+p.price.currency
+      const owned=profile()?.unlockedItems?.includes(p.id)
+      buy.textContent=owned?'Owned':'Buy'
+      buy.disabled=owned||busy
+      buy.onclick=()=>purchase(p)
+      card.append(image,title,price,buy)
       return card
     }))
     grid.hidden=!visible.length
     empty.hidden=!!visible.length
     grid.ariaLabel=category==='all'?'All items':categories[category]
+  }
+  async function purchase(product){
+    if(busy)return
+    busy=true;notice.textContent=''
+    filter(filters.querySelector('[aria-pressed=true]')?.value||'all')
+    try{
+      let state=profile()
+      if(solo){
+        if(state.balance<product.price.amount)throw new Error('Not enough Meadow coins.')
+        state={...state,balance:state.balance-product.price.amount,unlockedItems:[...state.unlockedItems,product.id]}
+        soloProfile=state
+        try{localStorage.setItem('rabitcon-solo-shop',JSON.stringify(state))}catch{}
+      }else{
+        const response=await fetch('/api/account',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'purchase',productId:product.id})})
+        const result=await response.json()
+        if(!response.ok)throw new Error(result.error||'Purchase failed.')
+        state=result.player
+        gate.setProfile(state)
+      }
+      notice.textContent='Jetpack ready. Hold Space or the jump button to fly.'
+      sync()
+    }catch(error){notice.textContent=error.message||'Purchase failed.'}
+    finally{busy=false;sync()}
   }
   for(const [id,title] of Object.entries({all:'All items',...categories})){
     const button=document.createElement('button')
@@ -76,6 +121,7 @@ export function createShop(controls,rabbit){
   function use(){
     if(open.hidden || !ready() || document.querySelector('dialog[open]'))return
     controls.stop()
+    sync()
     filter('all')
     dialog.showModal()
   }
@@ -97,5 +143,5 @@ export function createShop(controls,rabbit){
     if((me || solo) && ready())open.hidden=false
     else if(!open.hidden || dialog.open)close()
   }
-  return {use,update,close}
+  return {use,update,close,sync}
 }

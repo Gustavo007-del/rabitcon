@@ -47,6 +47,16 @@ function addFace({ Head, Nose }) {
 }
 
 let template
+let jetpackTemplate,jetpackLoading=false
+const jetpackUsers=new Set()
+function loadJetpack(){
+  if(jetpackLoading)return
+  jetpackLoading=true
+  new GLTFLoader().load(asset('/models/jetpack.glb'),gltf=>{
+    jetpackTemplate=gltf.scene
+    for(const rabbit of jetpackUsers)rabbit.setJetpack(true)
+  })
+}
 export async function createRabbit() {
   const { scene } = await new GLTFLoader().loadAsync(asset('/models/rabbit.glb'))
   const coat = scene.getObjectByName('Coat')
@@ -74,10 +84,40 @@ export function createPeerRabbit() {
   const root = new THREE.Group()
   root.name = 'Rabbit'
   root.add(scene)
+  let pack,flames
+  const rabbit={root,update,dispose,setJetpack}
+  function setJetpack(owned){
+    if(!owned){
+      pack?.removeFromParent();flames?.removeFromParent()
+      for(const jet of flames?.children||[]){jet.geometry.dispose();jet.material.dispose()}
+      pack=flames=null;jetpackUsers.delete(rabbit);return
+    }
+    jetpackUsers.add(rabbit)
+    if(pack)return
+    if(!jetpackTemplate)return loadJetpack()
+    pack=jetpackTemplate.clone(true)
+    pack.position.set(0,.36,.20)
+    pack.rotation.y=Math.PI
+    pack.scale.setScalar(.63)
+    pack.traverse(part=>{if(part.isMesh)part.castShadow=part.receiveShadow=true})
+    root.add(pack)
+    flames=new THREE.Group()
+    const blue=new THREE.MeshBasicMaterial({color:0x8feaff,transparent:true,opacity:.82,depthWrite:false})
+    const amber=new THREE.MeshBasicMaterial({color:0xffc56f,transparent:true,opacity:.48,depthWrite:false})
+    for(const x of [-.085,.085])for(const [size,mat] of [[.055,amber],[.032,blue]]){
+      const jet=new THREE.Mesh(new THREE.ConeGeometry(size,size*3,9),mat)
+      jet.position.set(x,.13,.20)
+      jet.rotation.z=Math.PI
+      flames.add(jet)
+    }
+    flames.visible=false
+    root.add(flames)
+  }
   const scale = .72 / 1.819
   scene.scale.setScalar(scale)
   scene.rotation.y = PI
   const coat = scene.getObjectByName('Coat')
+  coat.material=coat.material.clone()
   const bones = Object.fromEntries(coat.skeleton.bones.map(b => [b.name, b]))
   const { Chest, Head, Nose, Tail, Pelvis } = bones
   const { eyes, glints, lines } = addFace(bones)
@@ -87,8 +127,13 @@ export function createPeerRabbit() {
     paw: bones['Paw'+s], thigh: bones['Thigh'+s], hock: bones['Hock'+s]
   }))
 
-  let phase = 0, stride = 0, jumpPitch = 0, prevAir = 0
+  let phase = 0, stride = 0, jumpPitch = 0, prevAir = 0,action='',actionUntil=0
+  function act(kind,until){action=kind;actionUntil=until}
   function update(dt, time, speed = 0, air = 0) {
+    if(flames){
+      flames.visible=air>.15
+      flames.scale.y=.8+.22*Math.sin(time*36)
+    }
     const fast = clamp(speed/9, 0, 1)
     const jump = smoothstep(air, 0, .35)
     const moving = smoothstep(speed, .02, 1.65)
@@ -142,17 +187,33 @@ export function createPeerRabbit() {
       thigh.position.z = -.113-.082*reach
       thigh.rotation.x = reach*.745-.075*flex
       hock.rotation.x = -reach*.365-.055*flex
+      if(performance.now()<actionUntil && action==='wave' && sign>0)arm.rotation.x=-1.3+.32*sin(time*14)
+    }
+    if(performance.now()<actionUntil){
+      if(action==='bow'){Chest.rotation.x+=.48;Head.rotation.x+=.3}
+      if(action==='kiss'){Head.rotation.x-=.23;Chest.position.z+=.07}
     }
   }
   update(0, 0)
   function dispose() {
+    jetpackUsers.delete(rabbit)
+    for(const jet of flames?.children||[]){jet.geometry.dispose();jet.material.dispose()}
     root.removeFromParent()
     coat.skeleton.dispose()
+    coat.material.dispose()
     for (const mesh of [eyes, glints, lines]) {
       mesh.dispose?.()
       mesh.geometry.dispose()
       mesh.material.dispose()
     }
   }
-  return { root, update, dispose }
+  rabbit.act=act
+  return rabbit
+}
+
+export function setRabbitGender(rabbit,gender) {
+  const coat=rabbit.root.getObjectByName('Coat')
+  if(!coat)return
+  // Keep the original fur texture and lighting while tinting female coats.
+  coat.material.color.set(gender==='female' ? 0xf7c9d9 : 0xffffff)
 }

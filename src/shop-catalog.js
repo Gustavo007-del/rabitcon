@@ -20,4 +20,8 @@ export const categories={
  */
 
 /** @type {readonly Product[]} */
-export const products=[]
+export const products=[{
+  id:'jetpack',category:'accessories',name:'Alpine Jetpack',
+  preview:'/jetpack.svg',asset:'/models/jetpack.glb',stackLimit:1,
+  price:{amount:300,currency:'Meadow coins'}
+}]
