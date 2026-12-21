@@ -48,6 +48,7 @@ For development run `npm run dev`. Rebuild with `npm run build` after changes to
 | --- | --- |
 | Move relative to the view | WASD or arrow keys |
 | Sprint | Hold Shift while moving |
+| Swim | Walk into the lake to paddle automatically. Use Shift or push the stick to its edge to swim faster. Stop to float or swim back to shore to walk. |
 | Jump | Tap Space |
 | Jetpack | Hold Space or the jump button outdoors to arc forward into level flight. Steer with the camera, WASD, arrows or the touch stick. Release to glide to clear ground. |
 | Orbit the rabbit | Drag the landscape |

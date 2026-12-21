@@ -2,7 +2,7 @@ import {Vector3} from 'three'
 import {createPeerRabbit} from './rabbit.js'
 import {setRabbitGender} from './rabbit.js'
 import {shopWall} from './shop-site.js'
-import {floorHeight, height, insideCabin, mix} from './world.js'
+import {floorHeight, height, insideCabin, mix, swimAmount} from './world.js'
 
 function label(player) {
   const tag = document.createElement('div')
@@ -202,7 +202,7 @@ export function createVisitors(scene,camera,rabbit,doors) {
       const alpha = dx*dx+dz*dz > 16 ? 1 : 1-Math.exp(-dt*18)
       position.x += dx*alpha
       position.z += dz*alpha
-      const ground=floorHeight(position.x,position.z)+.013
+      const floor=floorHeight(position.x,position.z),ground=floor+.013
       if(p.jetpack&&(p.boosting||p.air>1.1||peer.air>1.1)){
         // Interpolate absolute altitude to keep observers level across
         // shoreline and roof transitions, including while descending.
@@ -214,7 +214,7 @@ export function createVisitors(scene,camera,rabbit,doors) {
       }
       const theta = p.yaw - rotation.y
       rotation.y += alpha*Math.atan2(Math.sin(theta),Math.cos(theta))
-      avatar.update(dt,time+phase,p.speed,peer.air,p.boosting)
+      avatar.update(dt,time+phase,p.speed,peer.air,p.boosting,p.boosting?0:swimAmount(floor,peer.air),time)
       project(peer.label,position,now,speaking.has(p.id))
     }
     if (labels.length) placeLabels()

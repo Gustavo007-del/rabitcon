@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { asset, floorHeight } from './world.js'
+import { asset, floorHeight, wave } from './world.js'
+import {createSwimWake} from './lake.js'
 import {createJetFire} from './jet-fire.js'
 import {cruiseSpeed} from './flight.js'
 
@@ -131,6 +132,7 @@ export function createPeerRabbit() {
   }))
 
   let phase = 0, stride = 0, jumpPitch = 0, prevAir = 0,gesture
+  let wake,stroke=0
   rabbit.nose=Nose
   rabbit.kissing=start=>gesture?.kind==='kiss'&&gesture.start===start
   function act(kind,start,partner,reverse=false){
@@ -174,7 +176,7 @@ export function createPeerRabbit() {
       if(!partner)legs[0].arm.rotation.x-=weight*(1.1+.32*cos(t*9))
     }
   }
-  function update(dt, time, speed = 0, air = 0, boosting=false) {
+  function update(dt, time, speed = 0, air = 0, boosting=false, swim=0, waterTime=time) {
     const velocity = (air-prevAir) / Math.max(dt, .001)
     prevAir = air
     if(flames){
@@ -201,10 +203,21 @@ export function createPeerRabbit() {
     // extend behind the hips, then tuck back beneath the chest for landing.
     const t = clamp((phase-.066)/.84, 0, 1)
     const arc = 4*t*(1-t)
-    const run = stride*(1-jump)
+    const run = stride*(1-jump)*(1-swim)
     const reach = run*arc + jump
     const flex = run*(1-arc)
-    const lift = run*arc*lerp(.139,.288,fast)
+    let lift = run*arc*lerp(.139,.288,fast)
+    if(swim){
+      if(!wake){
+        wake=createSwimWake()
+        root.add(wake.mesh)
+      }
+      // Small alternating strokes also keep a resting rabbit afloat.
+      stroke=(stroke+dt*(3.8+speed*2.08))%(2*PI)
+      const p=root.position
+      lift+=swim*(wave(p.x,p.z,waterTime)*.72+.011*sin(stroke*2)+.009*sin(time*3))
+    }
+    wake?.update(waterTime,swim,speed)
     if(pack)pack.position.y=.32+lift+.003*power*sin(time*28)
     const pitch = -.202*sin(2*PI*t)*run + jumpPitch*jump*(1-power)
     const breathe = sin(time*4.8 + .28*sin(time*.7))
@@ -212,13 +225,14 @@ export function createPeerRabbit() {
     const look = sin(.86*time)*Math.pow(.5+.5*sin(time*.68), 4)*(1-stride)*(1-jump)
     scene.position.y = scale*.906 + lift
     Pelvis.rotation.x = pitch
+    Pelvis.rotation.z = swim*.067*sin(stroke)
     Pelvis.scale.y = 1-.078*flex+.019*reach
     Pelvis.position.y = -.41-.015*flex
     Chest.position.z = .21+.087*reach-.019*flex
     Chest.scale.set(1+.012*breathe, 1+.013*breathe, 1)
-    Chest.rotation.x = .047*flex - .71*pitch + .03*reach - .35*power + .36*cruise
+    Chest.rotation.x = .047*flex - .71*pitch + .03*reach - .35*power + .36*cruise - .13*swim
     Head.rotation.set(-.053-.04*sniff+.033*breathe+.084*flex-.21*pitch, .56*look, -.13*look)
-    Head.rotation.x+=power*.1-cruise*.17
+    Head.rotation.x+=power*.1-cruise*.17-swim*.12
     Head.rotation.z-=bank*.52
     Nose.position.y = .12 + sniff*.009*sin(26*time)
     Nose.scale.x = 1+sniff*.098*cos(26*time)
@@ -244,12 +258,24 @@ export function createPeerRabbit() {
       thigh.position.z = -.113-.082*reach
       thigh.rotation.x = reach*.745-.075*flex+cruise*.28
       hock.rotation.x = -reach*.365-.055*flex
+      if(swim){
+        const pull=sign*sin(stroke),kick=sign*cos(stroke-.38)
+        const strength=.36+.64*stride
+        arm.rotation.x+=swim*(-.42+.84*strength*pull)
+        arm.rotation.z+=swim*sign*(.29+.18*sign*cos(stroke))
+        paw.rotation.x+=swim*(.39-.47*pull)
+        thigh.rotation.x+=swim*(.68+.44*strength*kick)
+        hock.rotation.x-=swim*(.33+.49*strength*pull)
+        ear.rotation.x+=swim*(-.19+.083*kick)
+        tip.rotation.x+=swim*.09*pull
+      }
     }
     if(gesture)gesturePose(speed,air)
   }
   update(0, 0)
   function dispose() {
     jetpackUsers.delete(rabbit)
+    wake?.mesh.material.dispose()
     flames?.dispose()
     root.removeFromParent()
     coat.skeleton.dispose()

@@ -140,11 +140,11 @@ export function createVines(scene,controls,players,send){
     const pose=controls.pose()
     let closest,range=8
     for(const p of players.values()){
-      if(p.self || p.trip || p.air || p.vine?.until+6000>now())continue
+      if(p.self || p.trip || p.air || p.vine?.until+6000>now() || floorHeight(p.x,p.z)<=.044)continue
       const d=Math.hypot(p.x-pose.x,p.z-pose.z)
       if(d<=range){closest=p;range=d}
     }
-    if(pose.air)return tell('Land before using vines')
+    if(pose.air||floorHeight(pose.x,pose.z)<=.044)return tell('Return to land before using vines')
     if(!closest)return tell('Move within 8 m of an unprotected rabbit')
     if(!send({type:'vine',target:closest.id}))tell('Waiting for the meadow…')
   }

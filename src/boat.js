@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {asset,mix} from './world.js'
+import {asset,mix,wave} from './world.js'
 import {dock,berth,dockExit,onDock} from './dock.js'
 import {moored,seats,advance,boatCommand,distance,canBoardBoat,canCall,safeExit} from './boat-motion.js'
 
@@ -29,9 +29,6 @@ export async function buildBoat(scene,timber,uniforms){
   const seat=new THREE.Vector3()
   // Follow the same two travelling waves as lake.js, with inertia across
   // the waterline, bow lift under power and a slight heel into each turn.
-  function wave(x,z,t){
-    return .024*Math.sin(x*1.2+z*2+t*1.2)+.017*Math.sin(x*2.9-z*1.65+t*1.54)
-  }
   return function draw({x,z,yaw,speed,turn},time,crew){
     const s=Math.sin(yaw),c=Math.cos(yaw)
     const bow=wave(x-s,z-c,time),stern=wave(x+s,z+c,time)
@@ -56,6 +53,18 @@ export function createBoat({controls,players,send,draw}){
   const label=button.querySelector('span'),crew=new Map()
   const local={id:'solo',name:'Rabbit'}
   let self=solo?local:null,state=moored(),view={...state},offset=0
+  // Keep swimmers beside the visible hull, within boarding reach. If the
+  // boat moves over a swimmer, always allow steps back out of its footprint.
+  controls.hullBlocks=(ox,oz,x,z)=>{
+    if(Math.abs(x-view.x)>3.2||Math.abs(z-view.z)>3.2||onDock(x,z))return false
+    const s=Math.sin(view.yaw),c=Math.cos(view.yaw)
+    function radius(a,b){
+      const dx=a-view.x,dz=b-view.z
+      return (dx*c-dz*s)**2+Math.max(0,Math.abs(dx*s+dz*c)-1.55)**2
+    }
+    const next=radius(x,z)
+    return next<1.15**2&&next<radius(ox,oz)
+  }
   let next=0,pending=0,notice='',until=0,useAction='',lastInput=0,gas=0,steer=0
   const setText=(node,value)=>{if(node.textContent!==value)node.textContent=value}
   const clock=()=>performance.now()+offset

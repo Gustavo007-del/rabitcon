@@ -1,13 +1,13 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
-import { walkable, spawn, prepareTerrain } from './terrain.mjs'
+import { walkable, canMove, spawn, prepareTerrain } from './terrain.mjs'
 import { setVoice, signal, sameCall, voiceEvent } from './voice.mjs'
 import { sharedRoom } from './cluster.mjs'
 import { castVine, bindVine } from './vines.mjs'
 import {changeDoor,crossesWall} from './doors.mjs'
 import {board,reserve,interruptRide} from './zipline.mjs'
 import {abandonBoat,boatCommand,moored} from '../src/boat-motion.js'
-import {cabins,nearDoor,cabinAt,floorHeight} from '../src/world.js'
+import {cabins,nearDoor,cabinAt,floorHeight,swimFloor,swimSpeed} from '../src/world.js'
 import {clearance,cruiseSpeed,landingSpot,lift} from '../src/flight.js'
 
 const colors = ['#f9d187', '#b1dece', '#f9bba5', '#adcfef', '#eee2a2', '#d8b8df', '#cee19f', '#efb8c8']
@@ -79,7 +79,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
     for(const [to,invite] of invitations)if(invite.id===id)invitations.delete(to)
   }
   function available(p){
-    return p && !p.air && !p.aboard && !(p.ride?.until>Date.now() || p.vine?.until>Date.now())
+    return p && !p.air && !p.aboard && !(p.ride?.until>Date.now() || p.vine?.until>Date.now()) && walkable(p.x,p.z,doors)
   }
   function together(a,b){
     if(!available(a)||!available(b)||a.id===b.id||Math.hypot(b.x-a.x,b.z-a.z)>3.2)return false
@@ -489,10 +489,15 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
           const boosting=msg.boosting===true
           const correct=()=>reply({type:'position',player})
           const flying=player.jetpack && (boosting||peer.flightLevel!=null)
-          const maxSpeed=flying?cruiseSpeed:9
           if (![x, z, yaw, speed, air].every(Number.isFinite) ||
             (boosting && (!player.jetpack||air<=0)) || Math.abs(x)>=282 || Math.abs(z)>=282 ||
-            speed<0 || speed>maxSpeed+.01 || air<0)return correct()
+            speed<0 || air<0)return correct()
+          // Use the existing pose and movement budget. A shoreline crossing
+          // can still include a running start or the end of a jump.
+          const swimming=!flying && !air && !player.air && floorHeight(x,z)===swimFloor &&
+            floorHeight(player.x,player.z)===swimFloor
+          const maxSpeed=flying?cruiseSpeed:swimming?swimSpeed:9
+          if(speed>maxSpeed+.01)return correct()
           const elapsed=performance.now()-peer.lastMove
           let ceiling=null
           if(flying&&air>0){
@@ -502,8 +507,8 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
             // ground. Flying over a cliff or the lake bed increases air.
             ceiling=Math.max(peer.flightLevel??(base+lift),floor+lift)
             if(y>ceiling+.05 || y-base-player.air>Math.max(1.7,elapsed*.013) ||
-              (!walkable(x,z) && y<clearance(x,z)-.02))return correct()
-          }else if(air>1.1 || air-player.air>Math.max(.8,elapsed*.012) || !walkable(x,z,doors) ||
+              (!canMove(x,z) && y<clearance(x,z)-.02))return correct()
+          }else if(air>1.1 || air-player.air>Math.max(.8,elapsed*.012) || !canMove(x,z,doors) ||
             (!flying&&crossesWall(player,x,z,doors)))return correct()
           if(!peer.distance(Math.hypot(x-player.x,z-player.z)*9/maxSpeed))return correct()
           peer.flightLevel=ceiling

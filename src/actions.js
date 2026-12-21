@@ -1,5 +1,6 @@
 import {Vector3} from 'three'
 import {$} from './play.js'
+import {floorHeight} from './world.js'
 import './actions.css'
 
 export function createActions({players,rabbit,camera,send,controls,getMe,avatarFor}){
@@ -8,7 +9,10 @@ export function createActions({players,rabbit,camera,send,controls,getMe,avatarF
   const point=new Vector3(),nose=new Vector3(),effects=new Set()
   let next=0,invite,until=0,roster=''
   const local=id=>id===getMe()?.id ? rabbit : avatarFor(id)
-  const free=()=>!controls.rooted&&!controls.ride&&!controls.pose().air
+  const free=()=>{
+    const {x,z,air}=controls.pose()
+    return !controls.rooted&&!controls.ride&&!air&&floorHeight(x,z)>.044
+  }
   function close(){
     menu.hidden=options.hidden=true
     button.setAttribute('aria-expanded','false')
@@ -65,7 +69,7 @@ export function createActions({players,rabbit,camera,send,controls,getMe,avatarF
   function refresh(){
     const origin=rabbit.root.position
     const near=[...players.values()].filter(p=>!p.self&&!p.trip&&!p.air&&!(p.vine?.until>Date.now())&&
-      Math.hypot(p.x-origin.x,p.z-origin.z)<=3.2)
+      Math.hypot(p.x-origin.x,p.z-origin.z)<=3.2&&floorHeight(p.x,p.z)>.044)
     const ids=near.map(p=>p.id).join(',')
     if(ids===roster)return
     roster=ids

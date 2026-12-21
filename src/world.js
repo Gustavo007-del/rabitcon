@@ -35,6 +35,13 @@ export const cabins = [
 ]
 export const lightDir = new THREE.Vector3(-.84,.33,-.54).normalize()
 export const lake = {x:27,z:-150,rx:123,rz:69}
+export const swimFloor=-.235, swimSpeed=3.8
+export function swimAmount(floor,air=0){
+  return smooth(.015,swimFloor,floor+air)
+}
+export function wave(x,z,t){
+  return .024*Math.sin(x*1.2+z*2+t*1.2)+.017*Math.sin(x*2.9-z*1.65+t*1.54)
+}
 export function shore(x,z) {
   const a=(x-lake.x)/lake.rx, b=(z-lake.z)/lake.rz
   return (Math.sqrt(a*a+b*b)-1)*69 + noise(x*.022,z*.026)*7.2 +
@@ -159,7 +166,9 @@ export function floorHeight(x,z){
   const step=shopStep(x,z)
   if(step!==undefined)return step
   const h=cabins[cabinAt(x,z)]
-  return h ? h[5]-.025+.112*h[3] : deckFloor(x,z,height(x,z))
+  // Player altitude is relative to the floating pose in deep water.
+  // Keep height() as the actual lakebed for the hull, terrain and map.
+  return h ? h[5]-.025+.112*h[3] : Math.max(swimFloor,deckFloor(x,z,height(x,z)))
 }
 export function insideCabin(x,z,margin=.23,doors) {
   for(let i=0;i<cabins.length;i++) {
@@ -197,9 +206,13 @@ export function collisions(trees) {
     }
     return false
   }
-  function clear(x,z,doors) {
-    return Math.abs(x)<282 && Math.abs(z)<282 && (height(x,z)>.044 || onDock(x,z)) &&
+  function canMove(x,z,doors) {
+    return Math.abs(x)<282 && Math.abs(z)<282 &&
       !insideCabin(x,z,.23,doors) && !hitsTree(x,z) && !stationBarrier(x,z) && !dockBarrier(x,z) && !shopWall(x,z)
   }
-  return {hitsTree,clear}
+  // Spawning, safe exits and land-only abilities still need dry ground.
+  function clear(x,z,doors) {
+    return (height(x,z)>.044 || onDock(x,z)) && canMove(x,z,doors)
+  }
+  return {hitsTree,clear,canMove}
 }

@@ -1,14 +1,42 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {prepareTerrain,walkable} from '../server/terrain.mjs'
+import {prepareTerrain,walkable,canMove} from '../server/terrain.mjs'
 import {castVine} from '../server/vines.mjs'
-import {floorHeight,height} from '../src/world.js'
+import {floorHeight,height,swimFloor,swimAmount} from '../src/world.js'
+import {takeOff,advanceFlight} from '../src/flight.js'
 import {dock,berth,dockExit,onDock} from '../src/dock.js'
 import {advance,afloat,moored,boatCommand,abandonBoat,safeExit} from '../src/boat-motion.js'
 
 prepareTerrain()
 const actor=id=>({id,...dockExit()})
 const command=(b,id,action,now=1000,params={})=>boatCommand(b,actor(id),{action,...params},now,walkable)
+test('rabbits can swim bank to bank, board a boat and launch while vines require land',()=>{
+  let wading=false,swimming=false
+  for(let z=-78;z>=-218;z-=.1){
+    const floor=floorHeight(0,z),amount=swimAmount(floor)
+    assert.ok(canMove(0,z))
+    assert.ok(floor>=swimFloor)
+    if(amount>0&&amount<1)wading=true
+    if(amount===1){
+      assert.equal(walkable(0,z),false)
+      assert.equal(swimAmount(floor,.5),0)
+      swimming=true
+    }
+  }
+  assert.ok(wading&&swimming)
+  assert.equal(swimAmount(floorHeight(0,-218)),0)
+  assert.ok(walkable(0,-218))
+  assert.equal(swimAmount(floorHeight(dock.x,berth.z)),0)
+  assert.ok(!canMove(dock.x+1.12,dock.z-2))
+  const fish={id:'swimmer',x:berth.x+1.7,z:berth.z,air:0,yaw:0}
+  assert.equal(swimAmount(floorHeight(fish.x,fish.z)),1)
+  assert.ok(castVine(fish,{...fish,id:'neighbor',x:fish.x+.1},[]).error)
+  assert.equal(boatCommand(moored(),fish,{action:'board'},1000,walkable).boat.seats[1],fish.id)
+  const f=takeOff(fish)
+  advanceFlight(f,1/60,0,true,walkable)
+  assert.ok(f.z<fish.z&&f.y>swimFloor)
+})
+
 test('the dock joins the dry bank and boarding cannot exceed four unique seats',()=>{
   assert.ok(Math.abs(dock.y-height(dock.x,dock.z))<.18)
   for(let i=0;i<99;i++){

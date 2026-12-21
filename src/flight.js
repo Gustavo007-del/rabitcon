@@ -9,12 +9,12 @@ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 
 // Heights here are absolute. The wire format still sends metres above the
 // local floor, so ordinary jumps, seats and map coordinates stay compatible.
-export function clearance(x,z){
+export function clearance(x,z,launch=false){
   const floor=floorHeight(x,z)
   if(insideCabin(x,z)||shopWall(x,z))return floor+5
   if(stationBarrier(x,z))return floor+3.3
   if(dockBarrier(x,z))return floor+1.1
-  return floor>.044 ? floor : .65
+  return floor>.044 || launch ? floor : .65
 }
 
 export function takeOff({x,z,yaw,air=0,speed=0}){
@@ -90,8 +90,8 @@ export function advanceFlight(f,dt,course,boost,clear){
       f.level=Math.max(f.level,Math.min(ahead,f.level+dt*10))
     }
     f.y=Math.max(arc,f.phase===Math.PI/2?f.level:0)
-    const floor=clearance(x,z)
-    if(f.y>floor && (f.y-floor>1||clear(x,z))){
+    const floor=clearance(x,z,true)
+    if(f.y>floor && (floor<=.044||f.y-floor>1||clear(x,z))){
       f.x=x
       f.z=z
     }

@@ -2,7 +2,7 @@ import { buildWorld, cabins, collisions, forest, generateTrees, height, shore } 
 import {platformAt} from '../src/zipline-path.js'
 import {shop} from '../src/shop-site.js'
 
-export let walkable
+export let walkable,canMove
 let trees
 const spacing = 12
 
@@ -10,7 +10,9 @@ export function prepareTerrain() {
   if (walkable) return
   buildWorld()
   trees = generateTrees().filter(t => Math.abs(t.x) < 288 && Math.abs(t.z) < 288)
-  walkable = collisions(trees).clear
+  const terrain=collisions(trees)
+  walkable=terrain.clear
+  canMove=terrain.canMove
 }
 
 // Keep open grass underfoot and room behind the rabbit for the 5.1 m camera.
