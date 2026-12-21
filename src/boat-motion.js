@@ -1,9 +1,17 @@
 import {clamp,height} from './world.js'
-import {dock,berth,dockExit,onDock} from './dock.js'
+import {dock,berth,dockExit,onDock,dockBarrier} from './dock.js'
 
 // Seat zero is the helm. Coordinates use the GLB's local axes (bow along -Z).
 export const seats=[[-.39,.64],[.39,.64],[-.36,-.62],[.36,-.62]]
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
+// Squared distance from the hull's centre line, with rounded bow and stern.
+export function keelDistanceSq(b,x,z){
+  const dx=x-b.x,dz=z-b.z
+  if(Math.abs(dx)>3.2||Math.abs(dz)>3.2||onDock(x,z))return Infinity
+  const s=Math.sin(b.yaw),c=Math.cos(b.yaw)
+  return (dx*c-dz*s)**2+Math.max(0,Math.abs(dx*s+dz*c)-1.55)**2
+}
+export const overHull=(b,x,z)=>keelDistanceSq(b,x,z)<1.15**2
 export function moored(now=0){
   return {...berth,speed:0,turn:0,gas:0,steer:0,until:0,at:now,rev:0,seats:seats.map(()=>null)}
 }
@@ -65,14 +73,23 @@ export function canCall(p,b){
   return onDock(p.x,p.z) && p.z<dock.z-4 && !b.seats.some(Boolean) && distance(berth,b)>1
 }
 export function safeExit(b,index,clear){
-  if(distance(b,berth)<4.6 || height(b.x,b.z)<-3.5)return dockExit(index)
-  // Find the nearest dry, clear bank. Open water has a dock return instead.
-  for(let r=1.4;r<=4.8;r+=.25){
-    for(let j=0;j<32;j++){
-      const yaw=(j+index*3)*Math.PI/16
-      const x=b.x-r*Math.sin(yaw),z=b.z-r*Math.cos(yaw)
-      if(height(x,z)>.12 && clear(x,z))return {x,z,yaw,speed:0,air:0}
+  if(distance(b,berth)<4.6)return dockExit(index)
+  if(height(b.x,b.z)>=-3.5){
+    for(let r=1.4;r<=4.8;r+=.25){
+      for(let j=0;j<32;j++){
+        const yaw=(j+index*3)*Math.PI/16
+        const x=b.x-r*Math.sin(yaw),z=b.z-r*Math.cos(yaw)
+        if(height(x,z)>.12 && !overHull(b,x,z) && clear(x,z))return {x,z,yaw,speed:0,air:0}
+      }
     }
+  }
+  // Step off on the side of the occupied seat. Keep swimmers clear of
+  // the propeller, and within reach of the stopped boat for reboarding.
+  const [across,along]=seats[index],s=Math.sin(b.yaw),c=Math.cos(b.yaw)
+  for(const side of [Math.sign(across),-Math.sign(across)]){
+    const x=b.x+side*1.65*c+along*s,z=b.z-side*1.65*s+along*c
+    if(height(x,z)<0&&!onDock(x,z)&&!dockBarrier(x,z))
+      return {x,z,yaw:b.yaw-side*Math.PI/2,speed:0,air:0}
   }
   return dockExit(index)
 }

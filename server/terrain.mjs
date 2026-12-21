@@ -1,4 +1,4 @@
-import { buildWorld, cabins, collisions, forest, generateTrees, height, shore } from '../src/world.js'
+import { buildWorld, cabins, collisions, forest, generateTrees, height, shore, floorHeight } from '../src/world.js'
 import {platformAt} from '../src/zipline-path.js'
 import {shop} from '../src/shop-site.js'
 
@@ -34,8 +34,9 @@ export function spawn(online, preferred, self) {
     // Preserve the original reset view or the last position after a disconnect.
     // If someone took that spot, try the same contour on either side first.
     const { x, z } = preferred
+    const valid=floorHeight(x,z)<0?canMove:walkable
     for (const dx of [0, 1.4, -1.4, 2.8, -2.8, 4.2, -4.2]) {
-      if (walkable(x + dx, z) && apart(x + dx, z, 1.25)) return { x: x + dx, z }
+      if (valid(x + dx, z) && apart(x + dx, z, 1.25)) return { x: x + dx, z }
     }
   }
   // Every new arrival, including the first, samples the full playable valley

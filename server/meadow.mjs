@@ -6,7 +6,7 @@ import { sharedRoom } from './cluster.mjs'
 import { castVine, bindVine } from './vines.mjs'
 import {changeDoor,crossesWall} from './doors.mjs'
 import {board,reserve,interruptRide} from './zipline.mjs'
-import {abandonBoat,boatCommand,moored} from '../src/boat-motion.js'
+import {abandonBoat,boatCommand,moored,overHull} from '../src/boat-motion.js'
 import {cabins,nearDoor,cabinAt,floorHeight,swimFloor,swimSpeed} from '../src/world.js'
 import {clearance,cruiseSpeed,landingSpot,lift} from '../src/flight.js'
 
@@ -23,12 +23,12 @@ function makePlayer(online, {id,name,username,gender,unlockedItems=[]}) {
   return { id, name, username, gender, color, jetpack:unlockedItems.includes('jetpack'), ...spawn(online), ...startPose, voice: false }
 }
 
-function pose({ player: { id, x, z, yaw, speed, air, jetpack, boosting } }) {
+function pose({ player: { id, x, z, yaw, speed, air, jetpack, boosting, deploy } }) {
   // Millimetre precision keeps movement batches small without quantizing the
   // coordinates used for server-side terrain checks and reconnects.
   const round = value => Math.round(value * 1000) / 1000
   return { id, x: round(x), z: round(z), yaw: round(yaw), speed: round(speed), air: round(air),
-    ...(jetpack && {boosting:!!boosting && air>0}) }
+    ...(jetpack && {boosting:!!boosting && air>0,deploy:deploy||0}) }
 }
 
 function bucket(capacity, perSecond) {
@@ -223,6 +223,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
     interruptRide(peer.player)
     Object.assign(peer.player, { speed: 0, air: 0, voice: false })
     delete peer.player.boosting
+    delete peer.player.deploy
     changes.delete(peer)
     online.delete(id)
     forgetInvitations(id)
@@ -303,7 +304,10 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
         return socket.close(result.full ? 1013 : 4002, result.full ? 'Meadow full' : 'Session expired')
       }
       const {player,owner,claim,resumed,rotated,players}=result
-      if(!rotated)delete player.boosting
+      if(!rotated){
+        delete player.boosting
+        delete player.deploy
+      }
       const ownsJetpack=identity.unlockedItems?.includes('jetpack')||false
       const updateJetpack=player.jetpack!==ownsJetpack
       player.jetpack=ownsJetpack
@@ -513,7 +517,12 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
           if(!peer.distance(Math.hypot(x-player.x,z-player.z)*9/maxSpeed))return correct()
           peer.flightLevel=ceiling
           Object.assign(player, { x, z, yaw: yaw % (2 * Math.PI), speed, air })
-          if(player.jetpack)player.boosting=boosting
+          if(player.jetpack){
+            player.boosting=boosting
+            // Visual progress only. Flight still requires an owned pack
+            // and a valid powered movement above the surface.
+            player.deploy=boosting?1:Number.isFinite(msg.deploy)?Math.min(1,Math.max(0,msg.deploy)):0
+          }
           peer.lastMove = performance.now()
           changes.add(peer)
           return
@@ -537,6 +546,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
             Object.assign(player, spawn(peers, { x: 0, z: 0 }, player), startPose)
             peer.flightLevel=null
             delete player.boosting
+            delete player.deploy
             changes.add(peer)
           }
           return reply({ type: 'position', player })
@@ -584,16 +594,18 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
 
   // Batch all changed poses into one update per observer. Stop stale animations
   // when a tab is suspended while running or jumping.
+  const canLand=(x,z)=>canMove(x,z)&&!overHull(boat,x,z)
   const movement = setInterval(() => {
     const now = performance.now()
     for (const peer of online.values()) {
       const p = peer.player
-      if ((p.speed || p.air) && now - peer.lastMove > 1000) {
+      if ((p.speed || p.air || p.deploy) && now - peer.lastMove > 1000) {
         const airborne=peer.flightLevel!=null
-        if(airborne&&!walkable(p.x,p.z))Object.assign(p,landingSpot(p.x,p.z,walkable))
+        if(airborne&&!canLand(p.x,p.z))Object.assign(p,landingSpot(p.x,p.z,canLand))
         peer.flightLevel=null
         p.speed = p.air = 0
         delete p.boosting
+        delete p.deploy
         if(airborne)send(peer.socket,{type:'position',player:p})
         changes.add(peer)
       }

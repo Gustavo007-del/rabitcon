@@ -5,8 +5,8 @@ import { createServer } from 'node:http'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocket } from 'ws'
 import { attachMeadow } from '../server/meadow.mjs'
-import { prepareTerrain, spawn, walkable } from '../server/terrain.mjs'
-import { cabins, forest, height, shore, floorHeight } from '../src/world.js'
+import { prepareTerrain, spawn, walkable, canMove } from '../server/terrain.mjs'
+import { cabins, forest, height, shore, floorHeight, swimFloor } from '../src/world.js'
 import {advanceFlight,takeOff} from '../src/flight.js'
 import { checkDoor } from './helpers/doors.mjs'
 
@@ -135,10 +135,10 @@ test('kiss invitations are private, require a nearby partner and can only be acc
   await a.next('leave',m=>m.id===b.self.id)
 })
 
-test('jetpack arcs into level flight above the valley and glides to dry land from over the lake',()=>{
+test('jetpack arcs into level flight, then settles onto the water without snapping to shore',()=>{
   prepareTerrain()
   const f=takeOff({x:0,z:0,yaw:0}),start=f.y
-  const step=(powered=true)=>advanceFlight(f,1/60,0,powered,walkable)
+  const step=(powered=true)=>advanceFlight(f,1/60,0,powered,canMove)
   step()
   assert.ok(f.z<0&&f.y>start)
   const initialSlope=(f.y-start)/-f.z
@@ -161,8 +161,25 @@ test('jetpack arcs into level flight above the valley and glides to dry land fro
     landed=step(false)
     assert.ok(Math.abs(f.y-prev)<.4)
   }
-  assert.ok(landed&&walkable(f.x,f.z))
+  assert.ok(landed&&canMove(f.x,f.z))
+  assert.equal(f.y,swimFloor)
   assert.equal(f.y,floorHeight(f.x,f.z))
+  const swimmer={x:f.x,z:f.z}
+  assert.deepEqual(spawn(new Map(),swimmer),swimmer)
+  const beside=spawn(new Map([['other',{player:swimmer}]]),swimmer)
+  assert.ok(Math.abs(beside.x-f.x)>=1.25&&floorHeight(beside.x,beside.z)===swimFloor)
+})
+
+test('a glide brakes before the bank, while land releases still land on the meadow',()=>{
+  prepareTerrain()
+  for(const z of [-87,0]){
+    const f=takeOff({x:0,z,yaw:Math.PI,speed:14,air:16})
+    let landed=false
+    for(let i=0;i<300&&!landed;i++)landed=advanceFlight(f,1/60,Math.PI,false,canMove)
+    assert.ok(landed&&f.z>z&&f.speed===0)
+    if(z<0)assert.equal(f.y,swimFloor)
+    else assert.ok(walkable(f.x,f.z))
+  }
 })
 
 test('the room shares forward flight and rejects unowned, overspeed and impossible climbs',async t=>{
@@ -174,8 +191,12 @@ test('the room shares forward flight and rejects unowned, overspeed and impossib
   observer.send({...boost,x:observer.self.x,z:observer.self.z})
   assert.equal((await observer.next('position')).player.air,0)
   const move={...boost,x:pilot.self.x,z:pilot.self.z-.35}
+  pilot.send({...move,x:pilot.self.x,z:pilot.self.z,air:0,speed:0,boosting:false,deploy:.55})
+  const mounting=(await observer.next('moves')).players[0]
+  assert.deepEqual([mounting.deploy,mounting.boosting,mounting.air],[.55,false,0])
   pilot.send(move)
   const climb=(await observer.next('moves')).players[0]
+  assert.equal(climb.deploy,1)
   assert.deepEqual([climb.air,climb.boosting,climb.speed],[1.1,true,5])
   const next={...move,air:2,z:move.z-.4,speed:7}
   pilot.send(next)
@@ -187,6 +208,7 @@ test('the room shares forward flight and rejects unowned, overspeed and impossib
   assert.equal((await pilot.next('position')).player.air,2)
   pilot.send({...next,air:0,speed:0,boosting:false})
   const ground=(await observer.next('moves')).players[0]
+  assert.equal(ground.deploy,0)
   assert.deepEqual([ground.air,ground.boosting,ground.x,ground.z],[0,false,forward.x,forward.z])
 })
 

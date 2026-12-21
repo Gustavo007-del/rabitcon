@@ -5,7 +5,7 @@ import {castVine} from '../server/vines.mjs'
 import {floorHeight,height,swimFloor,swimAmount} from '../src/world.js'
 import {takeOff,advanceFlight} from '../src/flight.js'
 import {dock,berth,dockExit,onDock} from '../src/dock.js'
-import {advance,afloat,moored,boatCommand,abandonBoat,safeExit} from '../src/boat-motion.js'
+import {advance,afloat,moored,boatCommand,abandonBoat,safeExit,overHull,canBoardBoat} from '../src/boat-motion.js'
 
 prepareTerrain()
 const actor=id=>({id,...dockExit()})
@@ -33,7 +33,7 @@ test('rabbits can swim bank to bank, board a boat and launch while vines require
   assert.ok(castVine(fish,{...fish,id:'neighbor',x:fish.x+.1},[]).error)
   assert.equal(boatCommand(moored(),fish,{action:'board'},1000,walkable).boat.seats[1],fish.id)
   const f=takeOff(fish)
-  advanceFlight(f,1/60,0,true,walkable)
+  advanceFlight(f,1/60,0,true,canMove)
   assert.ok(f.z<fish.z&&f.y>swimFloor)
 })
 
@@ -65,6 +65,7 @@ test('the dock joins the dry bank and boarding cannot exceed four unique seats',
   assert.deepEqual(b.seats,['a',null,null,'c'])
   const out=command(b,'c','leave',1300)
   assert.ok(walkable(out.exit.x,out.exit.z))
+  assert.ok(onDock(out.exit.x,out.exit.z))
   assert.equal(out.boat.seats[0],'a')
 })
 
@@ -89,7 +90,9 @@ test('bounded steering, lease timeout, shoal clearance, shore exit and empty rec
   for(let i=0;i<5;i++)push(-1,1)
   assert.ok(b.yaw>0)
   const out=command(b,'d','leave',b.at)
-  assert.ok(onDock(out.exit.x,out.exit.z))
+  assert.equal(floorHeight(out.exit.x,out.exit.z),swimFloor)
+  assert.ok(!overHull(out.boat,out.exit.x,out.exit.z))
+  assert.ok(canBoardBoat(out.exit,{...out.boat,speed:0}))
   const reset=command(out.boat,'e','call',b.at)
   assert.equal(reset.boat.z,berth.z)
   assert.equal(reset.boat.speed,0)

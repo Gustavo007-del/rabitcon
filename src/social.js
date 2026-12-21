@@ -192,7 +192,7 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
     const pose = controls.pose()
     if (pose.speed < .01) pose.speed = 0
     if (stop) pose.speed = 0
-    if (lastMove && !pose.speed && !pose.air && !lastMove.speed && !lastMove.air &&
+    if (lastMove && pose.deploy===lastMove.deploy && !pose.speed && !pose.air && !lastMove.speed && !lastMove.air &&
       Math.abs(lastMove.x-pose.x)+Math.abs(lastMove.z-pose.z)+Math.abs(lastMove.yaw-pose.yaw) < .001) return
     if (send({type:'move', ...pose})) {
       lastMove = pose

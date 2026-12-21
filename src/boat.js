@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {asset,mix,wave} from './world.js'
+import {asset,mix,wave,floorHeight} from './world.js'
 import {dock,berth,dockExit,onDock} from './dock.js'
-import {moored,seats,advance,boatCommand,distance,canBoardBoat,canCall,safeExit} from './boat-motion.js'
+import {moored,seats,advance,boatCommand,distance,canBoardBoat,canCall,safeExit,keelDistanceSq,overHull} from './boat-motion.js'
 
 export async function buildBoat(scene,timber,uniforms){
   const {scene:parts}=await new GLTFLoader().loadAsync(asset('/models/boat.glb'))
@@ -55,16 +55,8 @@ export function createBoat({controls,players,send,draw}){
   let self=solo?local:null,state=moored(),view={...state},offset=0
   // Keep swimmers beside the visible hull, within boarding reach. If the
   // boat moves over a swimmer, always allow steps back out of its footprint.
-  controls.hullBlocks=(ox,oz,x,z)=>{
-    if(Math.abs(x-view.x)>3.2||Math.abs(z-view.z)>3.2||onDock(x,z))return false
-    const s=Math.sin(view.yaw),c=Math.cos(view.yaw)
-    function radius(a,b){
-      const dx=a-view.x,dz=b-view.z
-      return (dx*c-dz*s)**2+Math.max(0,Math.abs(dx*s+dz*c)-1.55)**2
-    }
-    const next=radius(x,z)
-    return next<1.15**2&&next<radius(ox,oz)
-  }
+  controls.overHull=(x,z)=>overHull(view,x,z)
+  controls.hullBlocks=(ox,oz,x,z)=>overHull(view,x,z)&&keelDistanceSq(view,x,z)<keelDistanceSq(view,ox,oz)
   let next=0,pending=0,notice='',until=0,useAction='',lastInput=0,gas=0,steer=0
   const setText=(node,value)=>{if(node.textContent!==value)node.textContent=value}
   const clock=()=>performance.now()+offset
@@ -91,7 +83,8 @@ export function createBoat({controls,players,send,draw}){
     if(i<0&&!near&&!call)info=distance(view,berth)<1?'Board at the end of the dock':'Boat on lake · '+Math.round(distance(p,view))+' m'
     if(i>=0){
       const exit=safeExit(view,i,controls.clear)
-      if(distance(exit,view)>5)info+=' · Exit to dock'
+      if(floorHeight(exit.x,exit.z)<0)info+=' · Exit to water'
+      else if(distance(exit,view)>5)info+=' · Exit to dock'
     }
     setText(status,now<until?notice:info)
   }

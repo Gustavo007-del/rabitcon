@@ -94,6 +94,7 @@ function soundscape() {
     button.title=button.ariaLabel=enabled?'Mute world sounds':'Enable world sounds'
   }
   return {jump:()=>tone(365,.19,.095,'triangle',165),land:()=>tone(95,.11,.055,'triangle',48),
+    latch(){tone(1140,.055,.034,'sine',590);tone(275,.095,.055,'triangle',91)},
     step:()=>{const now=performance.now();if(now-lastStep>260){lastStep=now;tone(120,.055,.016,'triangle',72)}},
     paddle(speed,entry){
       if(!enabled||!splash||ctx.state!=='running')return
@@ -122,13 +123,13 @@ export function play(camera,rabbit,trees,onQuality) {
   const {hitsTree,clear,canMove}=collisions(trees)
   let swim=0
   let yaw,pitch,zoom,actual,ground,air,vertical,speed,hideAt=Infinity
-  let boosting=false,flight=null,heldJump=0,primed=false
+  let boosting=false,flight=null,deploy=0,primed=false,finishTap=false
   function place({x,z,yaw:heading,air:altitude=0,boosting:powered},resetView=false) {
     air=altitude
     vertical=speed=0
-    boosting=primed=false
+    boosting=primed=finishTap=false
     flight=controls.jetpack && (powered||air>1.1)?takeOff({x,z,yaw:heading,air}):null
-    heldJump=0
+    deploy=0
     ground=floorHeight(x,z)
     swim=swimAmount(ground,air)
     hero.position.set(x,ground+air,z)
@@ -153,7 +154,8 @@ export function play(camera,rabbit,trees,onQuality) {
     get yaw(){return yaw},
     pose(){
       const {x,z}=hero.position
-      return {x,z,yaw:hero.rotation.y%(2*Math.PI),speed,air,boosting}
+      return {x,z,yaw:hero.rotation.y%(2*Math.PI),speed,air,boosting,
+        ...(controls.jetpack&&{deploy:Math.round(deploy*100)/100})}
     }
   }
   function reset(){
@@ -202,9 +204,12 @@ export function play(camera,rabbit,trees,onQuality) {
   }
   function releaseJump(){
     if(touchBoost||keys.has('Space'))return
-    if(primed&&!flight&&heldJump<.11)hop()
+    // Even a tap between animation frames gets a complete lock and stow.
+    if(primed&&!flight&&deploy<1){
+      hop()
+      finishTap=true
+    }
     primed=false
-    heldJump=0
   }
   $('jump').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);touchBoost=true;jump()}
   for(const type of ['pointerup','pointercancel','lostpointercapture'])$('jump').addEventListener(type,()=>{
@@ -259,8 +264,8 @@ export function play(camera,rabbit,trees,onQuality) {
   function stop(){
     keys.clear()
     touchBoost=false
-    primed=false
-    heldJump=0
+    primed=finishTap=false
+    deploy=0
     boosting=false
     sounds.boost(false)
     if(drag && el.hasPointerCapture(drag.pointerId))el.releasePointerCapture(drag.pointerId)
@@ -286,12 +291,19 @@ export function play(camera,rabbit,trees,onQuality) {
     input.set(down('KeyD','ArrowRight')-down('KeyA','ArrowLeft'),down('KeyS','ArrowDown')-down('KeyW','ArrowUp'))
     return input.add(stick).clampLength(0,1)
   }
+  const canLand=(x,z)=>canMove(x,z)&&!controls.overHull?.(x,z)
   function walk(dt,time) {
     axes()
     const p=hero.position,ox=p.x,oz=p.z
-    if(flight?.limited)primed=false
-    heldJump=primed ? heldJump+dt : 0
-    boosting=primed && heldJump>=.11 && controls.jetpack && !controls.rooted
+    if(flight?.limited||!controls.jetpack||controls.rooted||
+       (primed&&!flight&&cabinAt(ox,oz)>=0))primed=finishTap=false
+    const wasLocked=deploy===1
+    deploy=clamp(deploy+dt*(primed||finishTap ? (flight?6:2.85) : -4.6))
+    if(!wasLocked&&deploy===1){
+      finishTap=false
+      sounds.latch()
+    }
+    boosting=primed&&deploy===1
     sounds.boost(boosting)
     if(boosting||flight){
       swim=0
@@ -301,7 +313,7 @@ export function play(camera,rabbit,trees,onQuality) {
         flight=takeOff({x:ox,z:oz,yaw:course,air})
         if(hideAt===Infinity)hideAt=time+3
       }
-      const landed=advanceFlight(flight,dt,course,boosting,clear)
+      const landed=advanceFlight(flight,dt,course,boosting,canLand)
       p.set(flight.x,flight.y+.013,flight.z)
       ground=floorHeight(p.x,p.z)
       air=Math.max(0,flight.y-ground)
@@ -312,7 +324,9 @@ export function play(camera,rabbit,trees,onQuality) {
       hero.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*12))
       if(landed){
         flight=null
-        sounds.land()
+        swim=swimAmount(ground)
+        if(swim)sounds.paddle(0,true)
+        else sounds.land()
       }
       if(time>hideAt)hints.classList.add('dim')
       return
@@ -365,9 +379,9 @@ export function play(camera,rabbit,trees,onQuality) {
     const trip=controls.ride
     if(trip){
       air=vertical=speed=swim=0
-      boosting=primed=false
+      boosting=primed=finishTap=false
       flight=null
-      heldJump=0
+      deploy=0
       sounds.boost(false)
       ground=trip.y-.013
       hero.position.set(trip.x,trip.y,trip.z)
@@ -392,7 +406,7 @@ export function play(camera,rabbit,trees,onQuality) {
       hero.rotation.x=hero.rotation.z=0
       walk(dt,time)
     }
-    rabbit.update(dt,time,speed,air,boosting,swim)
+    rabbit.update(dt,time,speed,air,boosting,swim,time,deploy)
 
     // Track from the side of the wire. Ease back to the walking heading
     // on dismount without changing the player's orbit or zoom bindings.

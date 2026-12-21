@@ -9,12 +9,12 @@ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 
 // Heights here are absolute. The wire format still sends metres above the
 // local floor, so ordinary jumps, seats and map coordinates stay compatible.
-export function clearance(x,z,launch=false){
+export function clearance(x,z){
   const floor=floorHeight(x,z)
   if(insideCabin(x,z)||shopWall(x,z))return floor+5
   if(stationBarrier(x,z))return floor+3.3
   if(dockBarrier(x,z))return floor+1.1
-  return floor>.044 || launch ? floor : .65
+  return floor
 }
 
 export function takeOff({x,z,yaw,air=0,speed=0}){
@@ -23,12 +23,12 @@ export function takeOff({x,z,yaw,air=0,speed=0}){
     phase:Math.asin(clamp(air/lift)),landing:null}
 }
 
-// Releasing over the lake or a roof glides to the nearest open bank or
-// grass patch. Search only on release, never while cruising.
+// The same free-space test covers swimmers and walkers. Only search for
+// another landing site when the projected one intersects an obstacle.
 export function landingSpot(x,z,clear){
   x=clamp(x,-limit,limit)
   z=clamp(z,-limit,limit)
-  const safe=(a,b)=>clear(a,b)&&floorHeight(a,b)>.5&&!insideCabin(a,b,1)&&!shopWall(a,b,1)
+  const safe=(a,b)=>clear(a,b)&&!insideCabin(a,b,1)&&!shopWall(a,b,1)
   if(safe(x,z))return {x,z}
   for(let r=1;r<170;r+=r<8?.75:2){
     for(let i=0;i<32;i++){
@@ -40,11 +40,24 @@ export function landingSpot(x,z,clear){
 }
 
 function beginGlide(f,clear){
-  const time=clamp(Math.sqrt(Math.max(0,f.y-floorHeight(f.x,f.z))*.32),.36,3.2)
-  const drift=f.speed*time*.5
-  const goal=landingSpot(f.x-Math.sin(f.yaw)*drift,f.z-Math.cos(f.yaw)*drift,clear)
+  const startFloor=floorHeight(f.x,f.z)
+  const time=clamp(Math.sqrt(Math.max(0,f.y-startFloor)*.32),.36,3.2)
+  const drift=f.speed*time*.5,dx=-Math.sin(f.yaw),dz=-Math.cos(f.yaw)
+  let distance=drift
+  // Brake before reaching the bank or pier when the pilot releases over
+  // water, even if the usual coast would carry them all the way across it.
+  if(startFloor<0){
+    distance=0
+    const steps=Math.ceil(drift/.4)
+    for(let i=1;i<=steps;i++){
+      const d=drift*i/steps,x=f.x+dx*d,z=f.z+dz*d
+      if(floorHeight(x,z)>startFloor || !clear(x,z))break
+      distance=d
+    }
+  }
+  const goal=landingSpot(f.x+dx*distance,f.z+dz*distance,clear)
   const d=Math.hypot(goal.x-f.x,goal.z-f.z)
-  const g=f.landing={...goal,startX:f.x,startZ:f.z,startY:f.y,goalY:floorHeight(goal.x,goal.z),
+  const g=f.landing={...goal,startX:f.x,startZ:f.z,goalY:floorHeight(goal.x,goal.z),
     duration:Math.max(time,2*d/cruiseSpeed,Math.abs(f.y-floorHeight(goal.x,goal.z))*.11),elapsed:0}
   // Precompute a clearance envelope so the glide starts braking before a
   // roof or bank instead of popping up when it reaches the obstruction.
@@ -90,7 +103,7 @@ export function advanceFlight(f,dt,course,boost,clear){
       f.level=Math.max(f.level,Math.min(ahead,f.level+dt*10))
     }
     f.y=Math.max(arc,f.phase===Math.PI/2?f.level:0)
-    const floor=clearance(x,z,true)
+    const floor=clearance(x,z)
     if(f.y>floor && (floor<=.044||f.y-floor>1||clear(x,z))){
       f.x=x
       f.z=z

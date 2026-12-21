@@ -187,6 +187,7 @@ export function createVisitors(scene,camera,rabbit,doors) {
         position.set(p.trip.x,p.trip.y,p.trip.z)
         rotation.set(p.trip.pitch||0,p.trip.yaw,p.trip.roll||0,'YXZ')
         peer.air=0
+        peer.deploy=0
         avatar.update(dt,time,0,0)
         project(peer.label,position,now,speaking.has(p.id))
         continue
@@ -214,7 +215,10 @@ export function createVisitors(scene,camera,rabbit,doors) {
       }
       const theta = p.yaw - rotation.y
       rotation.y += alpha*Math.atan2(Math.sin(theta),Math.cos(theta))
-      avatar.update(dt,time+phase,p.speed,peer.air,p.boosting,p.boosting?0:swimAmount(floor,peer.air),time)
+      const target=p.boosting?1:p.deploy||0
+      peer.deploy=mix(peer.deploy||0,target,alpha)
+      if(Math.abs(peer.deploy-target)<.012)peer.deploy=target
+      avatar.update(dt,time+phase,p.speed,peer.air,p.boosting,p.boosting?0:swimAmount(floor,peer.air),time,peer.deploy)
       project(peer.label,position,now,speaking.has(p.id))
     }
     if (labels.length) placeLabels()
