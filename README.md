@@ -49,7 +49,7 @@ For development run `npm run dev`. Rebuild with `npm run build` after changes to
 | Move relative to the view | WASD or arrow keys |
 | Sprint | Hold Shift while moving |
 | Jump | Tap Space |
-| Jetpack | Hold Space or the touch jump button outdoors to rise straight up. Release to land. |
+| Jetpack | Hold Space or the jump button outdoors to arc forward into level flight. Steer with the camera, WASD, arrows or the touch stick. Release to glide to clear ground. |
 | Orbit the rabbit | Drag the landscape |
 | Zoom | Wheel or camera distance slider |
 | Face north | N |

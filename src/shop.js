@@ -102,7 +102,7 @@ export function createShop(controls,rabbit,gate,onJetpack){
         state=result.player
         gate.setProfile(state)
       }
-      notice.textContent='Jetpack equipped. Hold Space or the jump button to lift off. Release to land.'
+      notice.textContent='Jetpack equipped. Hold Space or the jump button to fly forward. Release to glide down.'
     }catch(error){notice.textContent=error.message||'Purchase failed.'}
     finally{busy=false;sync()}
   }

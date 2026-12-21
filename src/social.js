@@ -20,8 +20,8 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
   function equip(owned){
     controls.jetpack=owned
     rabbit.setJetpack(owned)
-    $('jump-hint').textContent=owned?'Hold to rise':'Jump'
-    $('jump').ariaLabel=owned?'Jump or hold to launch vertically':'Jump'
+    $('jump-hint').textContent=owned?'Hold to fly':'Jump'
+    $('jump').ariaLabel=owned?'Tap to jump or hold to fly forward':'Jump'
   }
   const store=createShop(controls,rabbit,gate,owned=>{
     if(location.protocol==='file:')equip(owned)

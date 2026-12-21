@@ -6,7 +6,8 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocket } from 'ws'
 import { attachMeadow } from '../server/meadow.mjs'
 import { prepareTerrain, spawn, walkable } from '../server/terrain.mjs'
-import { cabins, forest, height, shore } from '../src/world.js'
+import { cabins, forest, height, shore, floorHeight } from '../src/world.js'
+import {advanceFlight,takeOff} from '../src/flight.js'
 import { checkDoor } from './helpers/doors.mjs'
 
 async function room(t, options) {
@@ -134,25 +135,59 @@ test('kiss invitations are private, require a nearby partner and can only be acc
   await a.next('leave',m=>m.id===b.self.id)
 })
 
-test('a jetpack broadcasts thrust and altitude only for an equipped rabbit',async t=>{
+test('jetpack arcs into level flight above the valley and glides to dry land from over the lake',()=>{
+  prepareTerrain()
+  const f=takeOff({x:0,z:0,yaw:0}),start=f.y
+  const step=(powered=true)=>advanceFlight(f,1/60,0,powered,walkable)
+  step()
+  assert.ok(f.z<0&&f.y>start)
+  const initialSlope=(f.y-start)/-f.z
+  for(let i=1;i<120;i++)step()
+  const last={z:f.z,y:f.y}
+  for(let i=0;i<30;i++)step()
+  assert.ok((f.y-last.y)/(last.z-f.z)<initialSlope*.25)
+  const cruiseY=f.y
+  assert.equal(cruiseY,start+16)
+  for(let i=0;i<510;i++){
+    const z=f.z
+    step()
+    assert.ok(f.z<z)
+    assert.equal(f.y,cruiseY)
+  }
+  assert.ok(floorHeight(f.x,f.z)<0)
+  let landed=false
+  for(let i=0;i<900&&!landed;i++){
+    const prev=f.y
+    landed=step(false)
+    assert.ok(Math.abs(f.y-prev)<.4)
+  }
+  assert.ok(landed&&walkable(f.x,f.z))
+  assert.equal(f.y,floorHeight(f.x,f.z))
+})
+
+test('the room shares forward flight and rejects unowned, overspeed and impossible climbs',async t=>{
   const authenticate=req=>async()=>({profile:{id:req.headers.cookie,name:'Pilot',
     unlockedItems:req.headers.cookie==='player1'?['jetpack']:[]},expires:Date.now()+60000})
   const visit=await room(t,{authenticate})
   const pilot=await visit(),observer=await visit()
-  const boost={type:'move',yaw:0,speed:0,air:1.4,boosting:true}
+  const boost={type:'move',yaw:0,speed:5,air:1.1,boosting:true}
   observer.send({...boost,x:observer.self.x,z:observer.self.z})
   assert.equal((await observer.next('position')).player.air,0)
-  const move={...boost,x:pilot.self.x,z:pilot.self.z}
+  const move={...boost,x:pilot.self.x,z:pilot.self.z-.35}
   pilot.send(move)
   const climb=(await observer.next('moves')).players[0]
-  assert.deepEqual([climb.air,climb.boosting,climb.speed],[1.4,true,0])
-  pilot.send({...move,air:2.5,speed:5})
-  assert.equal((await pilot.next('position')).player.air,1.4)
-  pilot.send({...move,x:move.x+.1,air:2.5})
-  assert.equal((await pilot.next('position')).player.air,1.4)
-  pilot.send({...move,air:0,boosting:false})
+  assert.deepEqual([climb.air,climb.boosting,climb.speed],[1.1,true,5])
+  const next={...move,air:2,z:move.z-.4,speed:7}
+  pilot.send(next)
+  const forward=(await observer.next('moves')).players[0]
+  assert.ok(forward.z<climb.z&&forward.air>climb.air&&forward.boosting)
+  pilot.send({...next,speed:25})
+  assert.equal((await pilot.next('position')).player.air,2)
+  pilot.send({...next,air:50})
+  assert.equal((await pilot.next('position')).player.air,2)
+  pilot.send({...next,air:0,speed:0,boosting:false})
   const ground=(await observer.next('moves')).players[0]
-  assert.deepEqual([ground.air,ground.boosting,ground.x,ground.z],[0,false,climb.x,climb.z])
+  assert.deepEqual([ground.air,ground.boosting,ground.x,ground.z],[0,false,forward.x,forward.z])
 })
 
 test('occupied resets and returns choose a nearby spot without stacking rabbits', async t => {

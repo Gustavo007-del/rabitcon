@@ -100,7 +100,7 @@ export function createVisitors(scene,camera,rabbit,doors) {
     setRabbitGender(avatar,player.gender)
     avatar.setJetpack?.(player.jetpack)
     avatar.root.rotation.y = player.yaw
-    avatar.root.position.set(player.x,height(player.x,player.z)+player.air+.013,player.z)
+    avatar.root.position.set(player.x,floorHeight(player.x,player.z)+player.air+.013,player.z)
     scene.add(avatar.root)
     visitors.set(player.id,{player,avatar,label:label(player),air:player.air,phase:Math.random()*5})
   }
@@ -202,8 +202,16 @@ export function createVisitors(scene,camera,rabbit,doors) {
       const alpha = dx*dx+dz*dz > 16 ? 1 : 1-Math.exp(-dt*18)
       position.x += dx*alpha
       position.z += dz*alpha
-      peer.air = mix(peer.air,p.air,alpha)
-      position.y = floorHeight(position.x,position.z)+.013+peer.air
+      const ground=floorHeight(position.x,position.z)+.013
+      if(p.jetpack&&(p.boosting||p.air>1.1||peer.air>1.1)){
+        // Interpolate absolute altitude to keep observers level across
+        // shoreline and roof transitions, including while descending.
+        position.y=mix(position.y,floorHeight(p.x,p.z)+p.air+.013,alpha)
+        peer.air=Math.max(0,position.y-ground)
+      }else{
+        peer.air=mix(peer.air,p.air,alpha)
+        position.y=ground+peer.air
+      }
       const theta = p.yaw - rotation.y
       rotation.y += alpha*Math.atan2(Math.sin(theta),Math.cos(theta))
       avatar.update(dt,time+phase,p.speed,peer.air,p.boosting)

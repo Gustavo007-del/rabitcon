@@ -8,7 +8,7 @@ export function cabinDoors(controls,rabbit,send){
   function refresh(){
     const {x,z}=rabbit.root.position
     room=cabins.findIndex(([px,pz],id)=>Math.abs(px-x)<7 && Math.abs(pz-z)<7 && nearDoor(id,x,z))
-    button.hidden=room<0 || (!online&&!solo)
+    button.hidden=room<0 || (!online&&!solo) || controls.pose().air>1
     if(button.hidden)return
     const state=doors[room]
     const text=performance.now()<until?message:state?.open?'Close doors':'Open doors'

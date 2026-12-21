@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import {height, floorHeight, cabinAt, cabins, insideCabin, clamp, mix, smooth, collisions} from './world.js'
 import {heading} from './zipline-path.js'
 import {shopWall} from './shop-site.js'
+import {takeOff,advanceFlight} from './flight.js'
 
 export const $=id=>document.getElementById(id)
 function soundscape() {
@@ -101,13 +102,15 @@ export function play(camera,rabbit,trees,onQuality) {
   const boatCenter=new THREE.Vector3()
   const {hitsTree,clear}=collisions(trees)
   let yaw,pitch,zoom,actual,ground,air,vertical,speed,hideAt=Infinity
-  let boosting=false,flight=false,heldJump=0
-  function place({x,z,yaw:heading},resetView=false) {
-    air=vertical=speed=0
-    boosting=flight=false
+  let boosting=false,flight=null,heldJump=0,primed=false
+  function place({x,z,yaw:heading,air:altitude=0,boosting:powered},resetView=false) {
+    air=altitude
+    vertical=speed=0
+    boosting=primed=false
+    flight=controls.jetpack && (powered||air>1.1)?takeOff({x,z,yaw:heading,air}):null
     heldJump=0
     ground=floorHeight(x,z)
-    hero.position.set(x,ground,z)
+    hero.position.set(x,ground+air,z)
     hero.rotation.y=heading
     vel.set(0,0)
     if(!resetView)return
@@ -168,9 +171,25 @@ export function play(camera,rabbit,trees,onQuality) {
   }
   const sounds=soundscape()
   let touchBoost=false
-  const jump=()=>{if(!controls.rooted && !controls.ride && air===0){vertical=5.32;sounds.jump()}}
+  function hop(){
+    if(!controls.rooted&&!controls.ride&&!air){vertical=5.32;sounds.jump()}
+  }
+  function jump(){
+    const {x,z}=hero.position
+    if(!controls.jetpack||cabinAt(x,z)>=0)return hop()
+    if(!controls.rooted&&!controls.ride)primed=true
+  }
+  function releaseJump(){
+    if(touchBoost||keys.has('Space'))return
+    if(primed&&!flight&&heldJump<.11)hop()
+    primed=false
+    heldJump=0
+  }
   $('jump').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);touchBoost=true;jump()}
-  for(const type of ['pointerup','pointercancel','lostpointercapture'])$('jump').addEventListener(type,()=>touchBoost=false)
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])$('jump').addEventListener(type,()=>{
+    touchBoost=false
+    releaseJump()
+  })
   window.addEventListener('keydown',e=>{
     if(document.querySelector('dialog[open]') || e.ctrlKey || e.altKey || e.metaKey || e.isComposing)return
     if(e.code==='Space' && e.target.tagName==='BUTTON')return
@@ -190,7 +209,10 @@ export function play(camera,rabbit,trees,onQuality) {
         break
     }
   })
-  window.addEventListener('keyup',e=>keys.delete(e.code))
+  window.addEventListener('keyup',e=>{
+    keys.delete(e.code)
+    if(e.code==='Space')releaseJump()
+  })
   window.addEventListener('blur',stop)
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
   for(const b of document.querySelectorAll('button'))b.addEventListener('click',()=>b.blur())
@@ -216,6 +238,7 @@ export function play(camera,rabbit,trees,onQuality) {
   function stop(){
     keys.clear()
     touchBoost=false
+    primed=false
     heldJump=0
     boosting=false
     sounds.boost(false)
@@ -245,13 +268,34 @@ export function play(camera,rabbit,trees,onQuality) {
   function walk(dt,time) {
     axes()
     const p=hero.position,ox=p.x,oz=p.z
-    const launch=controls.jetpack && !controls.rooted && (keys.has('Space')||touchBoost) && cabinAt(ox,oz)<0
-    heldJump=launch ? heldJump+dt : 0
-    boosting=heldJump>=.13
-    if(boosting)flight=true
-    // Brake existing sprint and stick momentum before ignition. Thrust is
-    // always along world Y, independent of the camera and rabbit headings.
-    if(launch||flight||controls.rooted){
+    if(flight?.limited)primed=false
+    heldJump=primed ? heldJump+dt : 0
+    boosting=primed && heldJump>=.11 && controls.jetpack && !controls.rooted
+    sounds.boost(boosting)
+    if(boosting||flight){
+      // With the stick centred, fly where the camera is looking.
+      const course=yaw+(input.lengthSq()>.04?Math.atan2(-input.x,-input.y):0)
+      if(!flight){
+        flight=takeOff({x:ox,z:oz,yaw:course,air})
+        if(hideAt===Infinity)hideAt=time+3
+      }
+      const landed=advanceFlight(flight,dt,course,boosting,clear)
+      p.set(flight.x,flight.y+.013,flight.z)
+      ground=floorHeight(p.x,p.z)
+      air=Math.max(0,flight.y-ground)
+      speed=flight.speed
+      vertical=0
+      vel.set(0,0)
+      const turn=flight.yaw-hero.rotation.y
+      hero.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*12))
+      if(landed){
+        flight=null
+        sounds.land()
+      }
+      if(time>hideAt)hints.classList.add('dim')
+      return
+    }
+    if(controls.rooted){
       input.set(0,0)
       vel.set(0,0)
     }
@@ -274,18 +318,12 @@ export function play(camera,rabbit,trees,onQuality) {
     }
     if(time>hideAt)hints.classList.add('dim')
     const previous=air
-    if(boosting){
-      vertical=Math.min(Math.max(0,vertical)+dt*38,10.5,Math.sqrt(48*(16-air)))
-    }else if(flight){
-      vertical=Math.max(-8,-Math.sqrt(38*air),Math.min(vertical,2)-dt*19)
-    }else vertical-=dt*15.7
-    air=clamp(air+vertical*dt,0,16)
+    vertical-=dt*15.7
+    air=Math.max(0,air+vertical*dt)
     if(!air){
       if(previous>0)sounds.land()
       vertical=0
-      flight=false
     }
-    sounds.boost(boosting)
     if(speed>.9 && air<.03)sounds.step()
     const surface=floorHeight(p.x,p.z)
     p.y=surface+air+.013
@@ -295,7 +333,8 @@ export function play(camera,rabbit,trees,onQuality) {
     const trip=controls.ride
     if(trip){
       air=vertical=speed=0
-      boosting=flight=false
+      boosting=primed=false
+      flight=null
       heldJump=0
       sounds.boost(false)
       ground=trip.y-.013
@@ -326,15 +365,16 @@ export function play(camera,rabbit,trees,onQuality) {
     // Track from the side of the wire. Ease back to the walking heading
     // on dismount without changing the player's orbit or zoom bindings.
     const viewYaw=yaw+(trip ? trip.weight*.44 : 0)
-    const ascent=flight ? smooth(.4,6,air) : 0
-    const viewPitch=pitch+(trip ? trip.weight*.15 : ascent*.18)
+    const ascent=flight ? smooth(.15,4.5,air) : 0
+    const viewPitch=pitch+(trip ? trip.weight*.15 : ascent*.10)
     // Orbit the hull rather than an individual bench, keeping the stern
     // and wake clear of the mobile controls from every seat.
     const p=trip?.boat ? boatCenter.set(trip.cx,trip.y,trip.cz) : hero.position
     const c=Math.cos(viewYaw),s=Math.sin(viewYaw)
-    const tilt=viewPitch+(trip?.boat ? .046 : .20)
+    // Bring the pilot higher in the frame to leave room for the full wake.
+    const tilt=viewPitch+(trip?.boat ? .046 : .20-.162*ascent)
     const dx=s*Math.cos(tilt),dz=c*Math.cos(tilt)
-    const range=trip?.boat ? Math.max(4.5,zoom+2.6) : zoom+ascent*.72
+    const range=trip?.boat ? Math.max(4.5,zoom+2.6) : mix(zoom,Math.max(5.5,zoom+.85),ascent)
     const focus=ground+.322+air*(flight ? mix(.56,1,smooth(.4,1.6,air)) : .56)
     let reach=range
     for(let i=.16;i<range;i+=.14) {
@@ -342,7 +382,7 @@ export function play(camera,rabbit,trees,onQuality) {
       const h=cabins[cabinAt(x,z)]
       const ceiling=h && focus+i*Math.sin(tilt)>h[5]+2.17*h[3]-.08
       if(air<5&&(ceiling||insideCabin(x,z,.12,controls.doors)||shopWall(x,z,.12))){reach=Math.max(.32,i-.17);break}
-      if(hitsTree(x,z)){reach=Math.max(.65,i-.17);break}
+      if(air<14&&hitsTree(x,z)){reach=Math.max(.65,i-.17);break}
     }
     actual=Math.min(reach,mix(actual,reach,1-Math.exp(-dt*7)))
     const x=p.x+dx*actual,z=p.z+dz*actual

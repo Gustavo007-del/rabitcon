@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { asset, floorHeight } from './world.js'
+import {createJetFire} from './jet-fire.js'
+import {cruiseSpeed} from './flight.js'
 
 const { sin, cos, PI, exp } = Math
 const { clamp, smoothstep, lerp, damp } = THREE.MathUtils
@@ -88,54 +90,31 @@ export function createPeerRabbit() {
   const body=new THREE.Group()
   root.add(body)
   body.add(scene)
-  let pack,flames,power=0
+  let pack,flames,power=0,cruise=0,bank=0,lastYaw=0
   const rabbit={root,update,dispose,setJetpack}
   function setJetpack(owned){
     if(!owned){
-      pack?.removeFromParent();flames?.removeFromParent()
+      pack?.removeFromParent()
       flames?.dispose()
-      flames?.geometry.dispose()
-      flames?.material.dispose()
-      pack=flames=null;power=0;jetpackUsers.delete(rabbit);return
+      pack=flames=null
+      bank=cruise=power=body.rotation.z=0
+      jetpackUsers.delete(rabbit)
+      return
     }
     jetpackUsers.add(rabbit)
     if(pack)return
     if(!jetpackTemplate)return loadJetpack()
-    pack=jetpackTemplate.clone(true)
-    pack.traverse(part=>{if(part.isMesh)part.castShadow=part.receiveShadow=true})
+    // Pivot at the saddle, keeping the jets attached as the pack vectors
+    // from downward thrust into an angled wake at cruising speed.
+    pack=new THREE.Group()
+    const tanks=jetpackTemplate.clone(true)
+    tanks.position.set(0,-.32,-.125)
+    tanks.traverse(part=>{if(part.isMesh)part.castShadow=part.receiveShadow=true})
+    flames=createJetFire()
+    tanks.add(flames.group)
+    pack.add(tanks)
+    pack.position.set(0,.32,.125)
     body.add(pack)
-    // One draw for two jets. Each plume is rooted in a nozzle and narrows
-    // away from the blue-white core, with a ripple moving down the exhaust.
-    const shell=new THREE.CylinderGeometry(.041,.004,1,14,14,true).translate(0,-.5,0)
-    const fire=new THREE.ShaderMaterial({
-      transparent:true,depthWrite:false,uniforms:{clock:{value:0}},
-      vertexShader:`
-        uniform float clock;
-        varying float t,edge;
-        void main(){
-          t=-position.y;
-          vec3 p=position;
-          float pulse=sin(t*24.-clock*38.+instanceMatrix[3].x*32.);
-          p.xz*=1.+.56*sin(t*4.)+.14*pulse;
-          p.x+=.013*pulse*t;
-          vec4 v=modelViewMatrix*instanceMatrix*vec4(p,1.);
-          edge=abs(dot(normalize(normalMatrix*vec3(normal.x,0.,normal.z)),normalize(v.xyz)));
-          gl_Position=projectionMatrix*v;
-        }`,
-      fragmentShader:`
-        varying float t,edge;
-        void main(){
-          vec3 plume=mix(vec3(.045,.56,1.),vec3(1.,.24,.018),smoothstep(.08,.45,t));
-          plume=mix(plume,vec3(1.,.98,.8),smoothstep(.52,.96,edge)*(1.-t));
-          gl_FragColor=vec4(plume,smoothstep(.0,.62,edge)*(1.-smoothstep(.23,1.,t)));
-          #include <colorspace_fragment>
-        }`
-    })
-    flames=new THREE.InstancedMesh(shell,fire,2)
-    for(let i=0;i<2;i++)flames.setMatrixAt(i,new THREE.Matrix4().makeTranslation(i ? .224 : -.224,0,0))
-    flames.position.set(0,.14,.125)
-    flames.visible=false
-    pack.add(flames)
   }
   const scale = .72 / 1.819
   scene.scale.setScalar(scale)
@@ -196,11 +175,19 @@ export function createPeerRabbit() {
     }
   }
   function update(dt, time, speed = 0, air = 0, boosting=false) {
+    const velocity = (air-prevAir) / Math.max(dt, .001)
+    prevAir = air
     if(flames){
-      power=damp(power,boosting?1:0,18,dt)
-      flames.visible=power>.025 && air>.02
-      flames.scale.y=power*(.88+.06*sin(time*43)+.04*sin(time*71))
-      flames.material.uniforms.clock.value=time
+      const turn=root.rotation.y-lastYaw
+      const rate=Math.atan2(sin(turn),cos(turn))/Math.max(dt,.001)
+      lastYaw=root.rotation.y
+      const flying=boosting||air>1.1
+      power=damp(power,boosting?1:0,boosting?18:7,dt)
+      cruise=damp(cruise,flying?smoothstep(speed,5,cruiseSpeed):0,7,dt)
+      bank=damp(bank,flying?clamp(rate*.14,-.42,.42):0,7,dt)
+      body.rotation.z=bank
+      pack.rotation.x=-.14*power-.72*cruise
+      flames.update(time,air>.015?power:0,cruise,bank*.82)
     }
     const fast = clamp(speed/9, 0, 1)
     const jump = smoothstep(air, 0, .35)
@@ -208,8 +195,6 @@ export function createPeerRabbit() {
     stride = damp(stride, moving, moving > stride ? 14 : 19, dt)
     if (stride < .007) phase = 0
     else phase = (phase + dt*(1.72 + 1.91*fast)) % 1
-    const velocity = (air-prevAir) / Math.max(dt, .001)
-    prevAir = air
     jumpPitch = damp(jumpPitch, clamp(-velocity*.075, -.35, .37), 18, dt)
 
     // A bound has a short contact phase. The hind legs push off together,
@@ -220,7 +205,7 @@ export function createPeerRabbit() {
     const reach = run*arc + jump
     const flex = run*(1-arc)
     const lift = run*arc*lerp(.139,.288,fast)
-    if(pack)pack.position.y=lift+.003*power*sin(time*28)
+    if(pack)pack.position.y=.32+lift+.003*power*sin(time*28)
     const pitch = -.202*sin(2*PI*t)*run + jumpPitch*jump*(1-power)
     const breathe = sin(time*4.8 + .28*sin(time*.7))
     const sniff = (.58+.42*sin(2.62*time))*(1-stride)
@@ -231,9 +216,10 @@ export function createPeerRabbit() {
     Pelvis.position.y = -.41-.015*flex
     Chest.position.z = .21+.087*reach-.019*flex
     Chest.scale.set(1+.012*breathe, 1+.013*breathe, 1)
-    Chest.rotation.x = .047*flex - .71*pitch + .03*reach - .35*power
+    Chest.rotation.x = .047*flex - .71*pitch + .03*reach - .35*power + .36*cruise
     Head.rotation.set(-.053-.04*sniff+.033*breathe+.084*flex-.21*pitch, .56*look, -.13*look)
-    Head.rotation.x+=power*.1
+    Head.rotation.x+=power*.1-cruise*.17
+    Head.rotation.z-=bank*.52
     Nose.position.y = .12 + sniff*.009*sin(26*time)
     Nose.scale.x = 1+sniff*.098*cos(26*time)
     Tail.rotation.x = .26*reach + .075*sin(5.9*time)
@@ -245,18 +231,18 @@ export function createPeerRabbit() {
       const flick = exp(-((time%6.8 - (sign>0 ? 2.2 : 4.5))**2)*15)
       const lag = run*sin(phase*2*PI-.45)
       ear.rotation.set(
-        -.122-.42*reach-.21*stride+.115*lag+.034*sin(time*2.2+sign),
+        -.122-.42*reach-.21*stride+.115*lag+.034*sin(time*2.2+sign)+power*(.19-.09*cruise),
         sign*(.078+.49*flick+.061*sin(time*1.86+sign)),
-        sign*(-.032-.21*flick-.046*sin(time*2.45+sign))
+        sign*(-.032-.21*flick-.046*sin(time*2.45+sign)-power*(.16+.065*sin(15*time+sign)))
       )
-      tip.rotation.x = -.058-.21*reach+.094*lag
+      tip.rotation.x = -.058-.21*reach+.094*lag+power*.14*sin(time*19+sign)
       tip.rotation.z = sign*.119*flick*sin(18*time)
       const fore = reach*(.485+.265*sin(t*2*PI)+.1*sign*(t-.47))
-      arm.rotation.x = -fore+.118*flex+power*.62
-      arm.rotation.z=sign*power*.32
+      arm.rotation.x = -fore+.118*flex+power*.62-cruise*.88
+      arm.rotation.z=sign*(power*.32+cruise*.16)
       paw.rotation.x = fore*.64+.11*reach
       thigh.position.z = -.113-.082*reach
-      thigh.rotation.x = reach*.745-.075*flex
+      thigh.rotation.x = reach*.745-.075*flex+cruise*.28
       hock.rotation.x = -reach*.365-.055*flex
     }
     if(gesture)gesturePose(speed,air)
@@ -265,8 +251,6 @@ export function createPeerRabbit() {
   function dispose() {
     jetpackUsers.delete(rabbit)
     flames?.dispose()
-    flames?.geometry.dispose()
-    flames?.material.dispose()
     root.removeFromParent()
     coat.skeleton.dispose()
     coat.material.dispose()

@@ -7,7 +7,8 @@ import { castVine, bindVine } from './vines.mjs'
 import {changeDoor,crossesWall} from './doors.mjs'
 import {board,reserve,interruptRide} from './zipline.mjs'
 import {abandonBoat,boatCommand,moored} from '../src/boat-motion.js'
-import {cabins,nearDoor,cabinAt} from '../src/world.js'
+import {cabins,nearDoor,cabinAt,floorHeight} from '../src/world.js'
+import {clearance,cruiseSpeed,landingSpot,lift} from '../src/flight.js'
 
 const colors = ['#f9d187', '#b1dece', '#f9bba5', '#adcfef', '#eee2a2', '#d8b8df', '#cee19f', '#efb8c8']
 const maxPlayers = 64
@@ -302,6 +303,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
         return socket.close(result.full ? 1013 : 4002, result.full ? 'Meadow full' : 'Session expired')
       }
       const {player,owner,claim,resumed,rotated,players}=result
+      if(!rotated)delete player.boosting
       const ownsJetpack=identity.unlockedItems?.includes('jetpack')||false
       const updateJetpack=player.jetpack!==ownsJetpack
       player.jetpack=ownsJetpack
@@ -312,6 +314,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
         player,owner,socket,distance:bucket(4,9.5),lastMove:performance.now(),
         allowChat:bucket(5,1),allowVoice:bucket(6,1),allowSignal:bucket(180,45),allowReset:bucket(3,1)
       }
+      if(rotated&&player.jetpack&&player.air>0)peer.flightLevel=floorHeight(player.x,player.z)+Math.max(lift,player.air)
       online.set(player.id,peer)
       if(updateJetpack)shared.jetpack(peer,ownsJetpack).then(event=>{if(event)receive(event)},()=>socket.close(1012,'Rejoining meadow'))
       if(socket.readyState !== WebSocket.OPEN) return leave()
@@ -353,6 +356,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
       }
       peer.socket = socket
       peer.distance = bucket(4, 9.5)
+      peer.flightLevel=null
       peer.lastMove = performance.now()
       sessions.set(peer.token, peer)
       online.set(player.id, peer)
@@ -432,7 +436,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
           const {cabin,open}=msg
           if(!allowDoor())return
           const done=event=>event.error ? reply({type:'door-error',message:event.error}) : receive(event)
-          if(!Number.isInteger(cabin)||!cabins[cabin]||typeof open!=='boolean'||!nearDoor(cabin,player.x,player.z))
+          if(peer.flightLevel!=null||!Number.isInteger(cabin)||!cabins[cabin]||typeof open!=='boolean'||!nearDoor(cabin,player.x,player.z))
             return done({error:'Move closer to the door'})
           if(shared){
             shared.door(peer,cabin,open).then(done,()=>socket.close(1012,'Rejoining meadow'))
@@ -483,15 +487,26 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
           if(player.vine?.until>Date.now())return
           const { x, z, yaw, speed, air } = msg
           const boosting=msg.boosting===true
+          const correct=()=>reply({type:'position',player})
+          const flying=player.jetpack && (boosting||peer.flightLevel!=null)
+          const maxSpeed=flying?cruiseSpeed:9
           if (![x, z, yaw, speed, air].every(Number.isFinite) ||
-            (boosting && (!player.jetpack || speed>0 || air<=0)) ||
-            (boosting && player.boosting && Math.hypot(x-player.x,z-player.z)>.01) ||
-            ((boosting||air>1.1) && cabinAt(x,z)>=0) ||
-            speed < 0 || speed > 9.01 || air < 0 || air > (player.jetpack?16.01:1.1) ||
-            air-player.air>Math.max(player.jetpack?1.65:.8,(performance.now()-peer.lastMove)*.012) || !walkable(x, z,doors) ||
-            !peer.distance(Math.hypot(x - player.x, z - player.z)) || crossesWall(player,x,z,doors)) {
-            return reply({ type: 'position', player })
-          }
+            (boosting && (!player.jetpack||air<=0)) || Math.abs(x)>=282 || Math.abs(z)>=282 ||
+            speed<0 || speed>maxSpeed+.01 || air<0)return correct()
+          const elapsed=performance.now()-peer.lastMove
+          let ceiling=null
+          if(flying&&air>0){
+            const base=floorHeight(player.x,player.z),floor=floorHeight(x,z),y=floor+air
+            if(peer.flightLevel==null && cabinAt(player.x,player.z)>=0)return correct()
+            // Enforce actual climb rate, not the change in distance to the
+            // ground. Flying over a cliff or the lake bed increases air.
+            ceiling=Math.max(peer.flightLevel??(base+lift),floor+lift)
+            if(y>ceiling+.05 || y-base-player.air>Math.max(1.7,elapsed*.013) ||
+              (!walkable(x,z) && y<clearance(x,z)-.02))return correct()
+          }else if(air>1.1 || air-player.air>Math.max(.8,elapsed*.012) || !walkable(x,z,doors) ||
+            (!flying&&crossesWall(player,x,z,doors)))return correct()
+          if(!peer.distance(Math.hypot(x-player.x,z-player.z)*9/maxSpeed))return correct()
+          peer.flightLevel=ceiling
           Object.assign(player, { x, z, yaw: yaw % (2 * Math.PI), speed, air })
           if(player.jetpack)player.boosting=boosting
           peer.lastMove = performance.now()
@@ -515,6 +530,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
           if (!(player.vine?.until>Date.now()) && peer.allowReset()) {
             const peers=shared ? new Map([...remote,...online]) : online
             Object.assign(player, spawn(peers, { x: 0, z: 0 }, player), startPose)
+            peer.flightLevel=null
             delete player.boosting
             changes.add(peer)
           }
@@ -568,8 +584,12 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
     for (const peer of online.values()) {
       const p = peer.player
       if ((p.speed || p.air) && now - peer.lastMove > 1000) {
+        const airborne=peer.flightLevel!=null
+        if(airborne&&!walkable(p.x,p.z))Object.assign(p,landingSpot(p.x,p.z,walkable))
+        peer.flightLevel=null
         p.speed = p.air = 0
         delete p.boosting
+        if(airborne)send(peer.socket,{type:'position',player:p})
         changes.add(peer)
       }
     }

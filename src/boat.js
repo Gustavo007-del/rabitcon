@@ -64,7 +64,7 @@ export function createBoat({controls,players,send,draw}){
     const p=controls.pose(),i=self?state.seats.indexOf(self.id):-1
     const now=performance.now(),nearDock=onDock(p.x,p.z)&&p.z<dock.z-4
     const near=canBoardBoat(p,view)
-    panel.hidden=!self || (i<0 && !nearDock && !near && now>=until)
+    panel.hidden=!self || (i<0 && (p.air>1 || (!nearDock && !near && now>=until)))
     if(panel.hidden)return
     const driver=state.seats[0]
     const count=state.seats.filter(Boolean).length
