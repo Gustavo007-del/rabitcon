@@ -17,11 +17,17 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
   const visitors = createVisitors(scene,camera,rabbit,controls.doors)
   const send = packet => network.send(packet)
   const doors=cabinDoors(controls,rabbit,send)
-  const store=createShop(controls,rabbit,gate,owned=>{
+  function equip(owned){
     controls.jetpack=owned
-    rabbit.setJetpack?.(owned)
-    if(me)send({type:'jetpack'})
+    rabbit.setJetpack(owned)
+    $('jump-hint').textContent=owned?'Hold to rise':'Jump'
+    $('jump').ariaLabel=owned?'Jump or hold to launch vertically':'Jump'
+  }
+  const store=createShop(controls,rabbit,gate,owned=>{
+    if(location.protocol==='file:')equip(owned)
+    else if(owned&&me&&!me.jetpack)send({type:'jetpack'})
   })
+  if(location.protocol==='file:')store.sync()
   const line=createZipline({controls,rabbit,players,send,draw:drawZipline})
   const boat=createBoat({controls,players,send,draw:drawBoat})
   const chat = createChat({stop:controls.stop,send})
@@ -29,13 +35,13 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
   const solo = {id:'solo',name:'Rabbit',self:true,color:'#ffdfa2'}
   let me, lastMove, sentAt = 0, resetting = false
   const mapPlayers=()=>{
-      const {x,z} = rabbit.root.position
-      const local = {...(me || solo), x,z,yaw:controls.yaw}
-      return [local,...[...players.values()].filter(p=>!p.self).map(p=>p.trip?{...p,...p.trip}:p)]
+    const {x,z} = rabbit.root.position
+    const local = {...(me || solo), x,z,yaw:controls.yaw}
+    return [local,...[...players.values()].filter(p=>!p.self).map(p=>p.trip?{...p,...p.trip}:p)]
   }
   const map = createMap({trees,onOpen:controls.stop,onFace:controls.face,getBoat:boat.position,getPlayers:mapPlayers})
-  const minimap=createMinimap({trees,getPlayers:()=>mapPlayers(),getBoat:boat.position,open:map.open})
-  const actions=createActions({players,rabbit,camera,send,getMe:()=>me})
+  const minimap=createMinimap({trees,getPlayers:mapPlayers,getBoat:boat.position,open:map.open,destination:map.destination})
+  const actions=createActions({players,rabbit,camera,send,controls,getMe:()=>me,avatarFor:visitors.avatarFor})
   window.addEventListener('keydown',e=>{
     if (e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || !e.code) return
     if (e.code === 'KeyM' && map.dialog.open) return map.close()
@@ -104,7 +110,7 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
       case 'welcome':
         doors.sync(packet.doors)
         gate.enter(packet.self)
-        store.sync()
+        equip(!!packet.self.jetpack)
         if (packet.rotated && me?.id === packet.self.id) return renew(packet)
         me = {...packet.self,self:true}
         controls.place(me)
@@ -125,12 +131,15 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
       case 'zipline-error':return line.error(packet.message)
       case 'door':return doors.receive(packet)
       case 'jetpack':
-        if(player){player.jetpack=packet.owned;visitors.jetpack(packet.id,packet.owned)}
+        if(player){
+          player.jetpack=packet.owned
+          if(player.self)equip(packet.owned)
+          else visitors.jetpack(packet.id,packet.owned)
+        }
         return
-      case 'action':
-        if(player)visitors.act(packet.id,packet.action,performance.now()+1700)
-        if(packet.action==='kiss'&&packet.target)visitors.act(packet.target,'kiss',performance.now()+1700)
-        return actions.receive(packet)
+      case 'kiss-invite':
+      case 'kiss-declined':
+      case 'action':return actions.receive(packet)
       case 'door-error':return doors.notice(packet.message)
       case 'vine':
         if(packet.id===me?.id){resetting=false;lastMove=undefined}
@@ -200,9 +209,9 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
     doors.update()
     store.update(me)
     minimap.update(performance.now())
-    actions.update(performance.now())
     move()
     visitors.update(dt,time,chat.speaking)
+    actions.update(performance.now())
   }
   return {update,beforeUpdate(dt,time){line.update();boat.update(dt,time)},ready:network.ready}
 }

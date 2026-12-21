@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import {height, floorHeight, cabinAt, cabins, insideCabin, clamp, mix, collisions} from './world.js'
+import {height, floorHeight, cabinAt, cabins, insideCabin, clamp, mix, smooth, collisions} from './world.js'
 import {heading} from './zipline-path.js'
 import {shopWall} from './shop-site.js'
 
@@ -7,7 +7,7 @@ export const $=id=>document.getElementById(id)
 function soundscape() {
   let muted=false
   try{muted=localStorage.getItem('rabitcon-muted')==='true'}catch{}
-  let ctx, volume,enabled=!muted,lastStep=0,rocket
+  let ctx, volume,enabled=!muted,lastStep=0,rocket,thrust=false
   const button=$('audio')
   button.ariaPressed=String(enabled)
   button.title=button.ariaLabel=enabled?'Mute world sounds':'Enable world sounds'
@@ -68,12 +68,12 @@ function soundscape() {
       breeze.start()
     }
     source.start()
-    rocket=ctx.createOscillator()
-    const rumble=ctx.createGain()
-    rocket.type='sawtooth';rocket.frequency.value=55
-    rumble.gain.value=0
-    rocket.connect(rumble).connect(volume);rocket.start()
-    rocket.rumble=rumble
+    const exhaust=ctx.createBiquadFilter()
+    exhaust.type='lowpass'
+    exhaust.frequency.value=620
+    rocket=ctx.createGain()
+    rocket.gain.value=0
+    source.connect(exhaust).connect(rocket).connect(volume)
     setTimeout(chirp,500)
   }
   button.onclick=async ()=>{
@@ -86,7 +86,12 @@ function soundscape() {
   }
   return {jump:()=>tone(365,.19,.095,'triangle',165),land:()=>tone(95,.11,.055,'triangle',48),
     step:()=>{const now=performance.now();if(now-lastStep>260){lastStep=now;tone(120,.055,.016,'triangle',72)}},
-    boost(on){if(rocket&&ctx?.state==='running')rocket.rumble.gain.setTargetAtTime(on&&enabled ? .035 : 0,ctx.currentTime,.07)}}
+    boost(on){
+      if(!rocket||thrust===on)return
+      thrust=on
+      if(on)tone(85,.42,.09,'triangle',280)
+      rocket.gain.setTargetAtTime(on ? .49 : 0,ctx.currentTime,on ? .04 : .09)
+    }}
 }
 
 export function play(camera,rabbit,trees,onQuality) {
@@ -96,8 +101,11 @@ export function play(camera,rabbit,trees,onQuality) {
   const boatCenter=new THREE.Vector3()
   const {hitsTree,clear}=collisions(trees)
   let yaw,pitch,zoom,actual,ground,air,vertical,speed,hideAt=Infinity
+  let boosting=false,flight=false,heldJump=0
   function place({x,z,yaw:heading},resetView=false) {
     air=vertical=speed=0
+    boosting=flight=false
+    heldJump=0
     ground=floorHeight(x,z)
     hero.position.set(x,ground,z)
     hero.rotation.y=heading
@@ -121,7 +129,7 @@ export function play(camera,rabbit,trees,onQuality) {
     get yaw(){return yaw},
     pose(){
       const {x,z}=hero.position
-      return {x,z,yaw:hero.rotation.y%(2*Math.PI),speed,air}
+      return {x,z,yaw:hero.rotation.y%(2*Math.PI),speed,air,boosting}
     }
   }
   function reset(){
@@ -159,7 +167,7 @@ export function play(camera,rabbit,trees,onQuality) {
     $('fullscreen').ariaLabel=document.fullscreenElement?'Exit fullscreen':'Enter fullscreen'
   }
   const sounds=soundscape()
-  let touchBoost=false,wasAir=0
+  let touchBoost=false
   const jump=()=>{if(!controls.rooted && !controls.ride && air===0){vertical=5.32;sounds.jump()}}
   $('jump').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);touchBoost=true;jump()}
   for(const type of ['pointerup','pointercancel','lostpointercapture'])$('jump').addEventListener(type,()=>touchBoost=false)
@@ -208,6 +216,8 @@ export function play(camera,rabbit,trees,onQuality) {
   function stop(){
     keys.clear()
     touchBoost=false
+    heldJump=0
+    boosting=false
     sounds.boost(false)
     if(drag && el.hasPointerCapture(drag.pointerId))el.releasePointerCapture(drag.pointerId)
     drag=null
@@ -234,13 +244,22 @@ export function play(camera,rabbit,trees,onQuality) {
   }
   function walk(dt,time) {
     axes()
-    if(controls.rooted)input.set(0,0)
+    const p=hero.position,ox=p.x,oz=p.z
+    const launch=controls.jetpack && !controls.rooted && (keys.has('Space')||touchBoost) && cabinAt(ox,oz)<0
+    heldJump=launch ? heldJump+dt : 0
+    boosting=heldJump>=.13
+    if(boosting)flight=true
+    // Brake existing sprint and stick momentum before ignition. Thrust is
+    // always along world Y, independent of the camera and rabbit headings.
+    if(launch||flight||controls.rooted){
+      input.set(0,0)
+      vel.set(0,0)
+    }
     const running=down('ShiftLeft','ShiftRight')||stick.length()>.88
     input.multiplyScalar(running?9:4.1)
     const c=Math.cos(yaw),s=Math.sin(yaw)
     input.set(c*input.x+s*input.y,-s*input.x+c*input.y)
     vel.lerp(input,1-Math.exp(-dt*(air>0?6:14)))
-    const p=hero.position,ox=p.x,oz=p.z
     const steps=1+Math.floor(vel.length()*dt/.094)
     for(let j=0;j<steps;j++){
       const x=p.x+vel.x*dt/steps,z=p.z+vel.y*dt/steps
@@ -254,14 +273,18 @@ export function play(camera,rabbit,trees,onQuality) {
       if(hideAt===Infinity)hideAt=time+4
     }
     if(time>hideAt)hints.classList.add('dim')
-    const boosting=controls.jetpack && (keys.has('Space')||touchBoost) && !controls.rooted
-    vertical+=dt*(boosting?24:-15.7)
-    vertical=clamp(vertical,-8,8)
+    const previous=air
+    if(boosting){
+      vertical=Math.min(Math.max(0,vertical)+dt*38,10.5,Math.sqrt(48*(16-air)))
+    }else if(flight){
+      vertical=Math.max(-8,-Math.sqrt(38*air),Math.min(vertical,2)-dt*19)
+    }else vertical-=dt*15.7
     air=clamp(air+vertical*dt,0,16)
-    if(air===0)vertical=0
-    if(air===16)vertical=Math.min(vertical,0)
-    if(wasAir>.09 && air===0)sounds.land()
-    wasAir=air
+    if(!air){
+      if(previous>0)sounds.land()
+      vertical=0
+      flight=false
+    }
     sounds.boost(boosting)
     if(speed>.9 && air<.03)sounds.step()
     const surface=floorHeight(p.x,p.z)
@@ -272,6 +295,9 @@ export function play(camera,rabbit,trees,onQuality) {
     const trip=controls.ride
     if(trip){
       air=vertical=speed=0
+      boosting=flight=false
+      heldJump=0
+      sounds.boost(false)
       ground=trip.y-.013
       hero.position.set(trip.x,trip.y,trip.z)
       hero.rotation.set(trip.pitch||0,trip.yaw,trip.roll||0,'YXZ')
@@ -295,30 +321,32 @@ export function play(camera,rabbit,trees,onQuality) {
       hero.rotation.x=hero.rotation.z=0
       walk(dt,time)
     }
-    rabbit.update(dt,time,speed,air)
+    rabbit.update(dt,time,speed,air,boosting)
 
     // Track from the side of the wire. Ease back to the walking heading
     // on dismount without changing the player's orbit or zoom bindings.
     const viewYaw=yaw+(trip ? trip.weight*.44 : 0)
-    const viewPitch=pitch+(trip ? trip.weight*.15 : 0)
+    const ascent=flight ? smooth(.4,6,air) : 0
+    const viewPitch=pitch+(trip ? trip.weight*.15 : ascent*.18)
     // Orbit the hull rather than an individual bench, keeping the stern
     // and wake clear of the mobile controls from every seat.
     const p=trip?.boat ? boatCenter.set(trip.cx,trip.y,trip.cz) : hero.position
     const c=Math.cos(viewYaw),s=Math.sin(viewYaw)
     const tilt=viewPitch+(trip?.boat ? .046 : .20)
     const dx=s*Math.cos(tilt),dz=c*Math.cos(tilt)
-    const range=trip?.boat ? Math.max(4.5,zoom+2.6) : zoom
+    const range=trip?.boat ? Math.max(4.5,zoom+2.6) : zoom+ascent*.72
+    const focus=ground+.322+air*(flight ? mix(.56,1,smooth(.4,1.6,air)) : .56)
     let reach=range
     for(let i=.16;i<range;i+=.14) {
       const x=p.x+dx*i,z=p.z+dz*i
       const h=cabins[cabinAt(x,z)]
-      const ceiling=h && ground+.322+air*.56+i*Math.sin(tilt)>h[5]+2.17*h[3]-.08
-      if(ceiling||insideCabin(x,z,.12,controls.doors)||shopWall(x,z,.12)){reach=Math.max(.32,i-.17);break}
+      const ceiling=h && focus+i*Math.sin(tilt)>h[5]+2.17*h[3]-.08
+      if(air<5&&(ceiling||insideCabin(x,z,.12,controls.doors)||shopWall(x,z,.12))){reach=Math.max(.32,i-.17);break}
       if(hitsTree(x,z)){reach=Math.max(.65,i-.17);break}
     }
     actual=Math.min(reach,mix(actual,reach,1-Math.exp(-dt*7)))
     const x=p.x+dx*actual,z=p.z+dz*actual
-    const cy=ground+.322+air*.56+actual*Math.sin(tilt)
+    const cy=focus+actual*Math.sin(tilt)
     let rise=Math.max(0,trip?.boat ? .35-cy : 0,height(x,z)+.42-cy)
     // Lift above convex terrain as well as the ground right under the camera.
     for(let fraction=.24;fraction<1;fraction+=.12){

@@ -96,6 +96,65 @@ test('new rabbits see one another and share movement, landing, chat and reset', 
   assert.equal((await bob.next('moves')).players[0].x, 0)
 })
 
+test('kiss invitations are private, require a nearby partner and can only be accepted once',async t=>{
+  const visit=await room(t)
+  const a=await visit(),b=await visit(),watcher=await visit()
+  const kiss={type:'action',action:'kiss',target:b.self.id}
+  a.send(kiss)
+  assert.match((await a.next('error')).message,/together/)
+  for(const client of [a,b]){
+    client.send({type:'reset'})
+    await client.next('position')
+  }
+  a.send(kiss)
+  const invite=await b.next('kiss-invite')
+  assert.equal(invite.id,a.self.id)
+  assert.ok(invite.ttl>0&&invite.ttl<=10000)
+  const reply={type:'kiss-reply',token:invite.token,accept:true}
+  watcher.send(reply)
+  b.send({...reply,token:'invalid'})
+  b.send({type:'ping'})
+  await b.next('pong')
+  assert.ok(!watcher.messages.some(m=>m.type==='kiss-invite'||m.type==='action'))
+  b.send(reply)
+  b.send(reply)
+  for(const client of [a,b,watcher]){
+    const event=await client.next('action')
+    assert.deepEqual([event.action,event.id,event.target],['kiss',a.self.id,b.self.id])
+    assert.ok(!client.messages.some(m=>m.type==='action'))
+  }
+  b.send({...kiss,target:a.self.id})
+  const second=await a.next('kiss-invite')
+  a.send({type:'move',x:0,z:0,yaw:0,speed:0,air:.5})
+  a.send({...reply,token:second.token})
+  assert.match((await a.next('error')).message,/ground/)
+  b.send({type:'action',action:'kiss'})
+  assert.equal((await watcher.next('action')).target,undefined)
+  b.socket.close()
+  await a.next('leave',m=>m.id===b.self.id)
+})
+
+test('a jetpack broadcasts thrust and altitude only for an equipped rabbit',async t=>{
+  const authenticate=req=>async()=>({profile:{id:req.headers.cookie,name:'Pilot',
+    unlockedItems:req.headers.cookie==='player1'?['jetpack']:[]},expires:Date.now()+60000})
+  const visit=await room(t,{authenticate})
+  const pilot=await visit(),observer=await visit()
+  const boost={type:'move',yaw:0,speed:0,air:1.4,boosting:true}
+  observer.send({...boost,x:observer.self.x,z:observer.self.z})
+  assert.equal((await observer.next('position')).player.air,0)
+  const move={...boost,x:pilot.self.x,z:pilot.self.z}
+  pilot.send(move)
+  const climb=(await observer.next('moves')).players[0]
+  assert.deepEqual([climb.air,climb.boosting,climb.speed],[1.4,true,0])
+  pilot.send({...move,air:2.5,speed:5})
+  assert.equal((await pilot.next('position')).player.air,1.4)
+  pilot.send({...move,x:move.x+.1,air:2.5})
+  assert.equal((await pilot.next('position')).player.air,1.4)
+  pilot.send({...move,air:0,boosting:false})
+  const ground=(await observer.next('moves')).players[0]
+  assert.deepEqual([ground.air,ground.boosting,ground.x,ground.z],[0,false,climb.x,climb.z])
+})
+
 test('occupied resets and returns choose a nearby spot without stacking rabbits', async t => {
   const visit = await room(t)
   const alice = await visit(), bob = await visit()

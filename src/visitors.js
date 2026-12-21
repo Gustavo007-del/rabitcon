@@ -118,7 +118,7 @@ export function createVisitors(scene,camera,rabbit,doors) {
     for (const id of visitors.keys()) remove(id)
   }
   function jetpack(id,owned){visitors.get(id)?.avatar.setJetpack?.(owned)}
-  function act(id,kind,until){visitors.get(id)?.avatar.act?.(kind,until)}
+  function avatarFor(id){return visitors.get(id)?.avatar}
   function say(player,text) {
     const plate = player.self ? own : visitors.get(player.id)?.label
     if (!plate) return
@@ -206,11 +206,11 @@ export function createVisitors(scene,camera,rabbit,doors) {
       position.y = floorHeight(position.x,position.z)+.013+peer.air
       const theta = p.yaw - rotation.y
       rotation.y += alpha*Math.atan2(Math.sin(theta),Math.cos(theta))
-      avatar.update(dt,time+phase,p.speed,peer.air)
+      avatar.update(dt,time+phase,p.speed,peer.air,p.boosting)
       project(peer.label,position,now,speaking.has(p.id))
     }
     if (labels.length) placeLabels()
     directions(now)
   }
-  return {add,remove,clear,say,update,jetpack,act}
+  return {add,remove,clear,say,update,jetpack,avatarFor}
 }

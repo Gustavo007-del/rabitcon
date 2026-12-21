@@ -1,57 +1,134 @@
 import {Vector3} from 'three'
+import {$} from './play.js'
 import './actions.css'
 
-export function createActions({players,rabbit,camera,send,getMe}){
-  const button=document.getElementById('actions-button'),menu=document.getElementById('actions-menu')
-  const nearby=menu.querySelector('.actions-nearby'),point=new Vector3()
-  let next=0,effects=[]
-  function close(){menu.hidden=true;button.setAttribute('aria-expanded','false')}
-  function open(){
-    if(menu.hidden){refresh();menu.hidden=false;button.setAttribute('aria-expanded','true')}
-    else close()
+export function createActions({players,rabbit,camera,send,controls,getMe,avatarFor}){
+  const button=$('actions-button'),menu=$('actions-menu'),options=$('kiss-options')
+  const nearby=menu.querySelector('.actions-nearby'),prompt=$('kiss-prompt')
+  const point=new Vector3(),nose=new Vector3(),effects=new Set()
+  let next=0,invite,until=0,roster=''
+  const local=id=>id===getMe()?.id ? rabbit : avatarFor(id)
+  const free=()=>!controls.rooted&&!controls.ride&&!controls.pose().air
+  function close(){
+    menu.hidden=options.hidden=true
+    button.setAttribute('aria-expanded','false')
   }
-  button.onclick=open
-  document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&e.target!==button)close()})
-  for(const child of menu.querySelectorAll('[data-action]'))child.onclick=()=>{
-    const action=child.dataset.action
-    if(getMe())send({type:'action',action})
-    else rabbit.act(action,performance.now()+1700)
+  function notice(message,duration=2200,request){
+    if(invite&&!request)return
+    invite=request
+    until=performance.now()+duration
+    prompt.hidden=false
+    prompt.firstElementChild.textContent=message
+    $('kiss-accept').hidden=$('kiss-decline').hidden=!request
+  }
+  function dismiss(){invite=null;prompt.hidden=true}
+  function reply(accept){
+    if(!invite)return
+    if(accept)controls.stop()
+    send({type:'kiss-reply',token:invite.token,accept})
+    dismiss()
+  }
+  $('kiss-accept').onclick=()=>reply(true)
+  $('kiss-decline').onclick=()=>reply(false)
+  button.onclick=()=>{
+    if(!menu.hidden)return close()
+    if(!free())return notice('Land on free ground to use actions.')
+    controls.stop()
+    menu.hidden=false
+    button.setAttribute('aria-expanded','true')
+  }
+  document.addEventListener('pointerdown',e=>{
+    if(!menu.hidden&&!menu.contains(e.target)&&!button.contains(e.target))close()
+  })
+  window.addEventListener('keydown',e=>{
+    if(e.key!=='Escape'||menu.hidden)return
+    e.stopPropagation()
     close()
+    button.focus()
+  },true)
+  function perform(action,target){
+    close()
+    if(!free())return
+    if(getMe()){
+      if(send({type:'action',action,target})&&target)notice('Kiss request sent',2600)
+    }else receive({action})
+  }
+  menu.onclick=e=>{
+    const kind=e.target.closest('button')?.dataset.action
+    if(!kind)return
+    if(kind==='kiss'){
+      refresh()
+      if(!nearby.childElementCount)return perform('kiss')
+      options.hidden=!options.hidden
+    }else perform(kind==='blow'?'kiss':kind)
   }
   function refresh(){
     const origin=rabbit.root.position
-    const near=[...players.values()].filter(p=>!p.self&&!p.ride&&!p.aboard&&Math.hypot(p.x-origin.x,p.z-origin.z)<3.2)
+    const near=[...players.values()].filter(p=>!p.self&&!p.trip&&!p.air&&!(p.vine?.until>Date.now())&&
+      Math.hypot(p.x-origin.x,p.z-origin.z)<=3.2)
+    const ids=near.map(p=>p.id).join(',')
+    if(ids===roster)return
+    roster=ids
     nearby.replaceChildren(...near.map(p=>{
       const item=document.createElement('button')
-      item.textContent='♡ Kiss '+p.name
-      item.onclick=()=>{if(getMe())send({type:'action',action:'kiss',target:p.id});close()}
+      item.textContent='Kiss '+p.name
+      item.onclick=()=>perform('kiss',p.id)
       return item
     }))
   }
   function receive(packet){
-    const until=performance.now()+1700
-    if(packet.id===getMe()?.id)rabbit.act(packet.action,until)
-    if(packet.action==='kiss'){
-      const other=players.get(packet.target)
-      if(other?.self)rabbit.act('kiss',until)
-      const el=document.createElement('div')
-      el.className='action-heart';el.textContent='♥'
-      document.getElementById('nameplates').append(el)
-      effects.push({el,a:packet.id,b:packet.target,until})
+    const {action,id,target}=packet
+    const a=local(id),b=target&&local(target)
+    if(!a || (target&&!b))return
+    if(packet.type==='kiss-declined')return notice('Kiss declined')
+    if(packet.type==='kiss-invite'){
+      close()
+      return notice(players.get(id).name+' would like a kiss',packet.ttl,packet)
     }
+    const start=performance.now()
+    a.act(action,start,b)
+    if(!b && action!=='kiss')return
+    if(b){
+      b.act(action,start,a,true)
+      if(a===rabbit || b===rabbit)dismiss()
+    }
+    const el=document.createElement('div')
+    el.className='action-heart'
+    el.setAttribute('aria-hidden','true')
+    el.innerHTML='<i>♥</i><i>♥</i><i>♥</i>'
+    $('nameplates').append(el)
+    effects.add({el,a,b,start})
   }
   function update(now){
-    if(!menu.hidden&&now>next){next=now+250;refresh()}
-    effects=effects.filter(effect=>{
-      if(now>effect.until){effect.el.remove();return false}
-      const a=players.get(effect.a),b=players.get(effect.b)
-      if(!a||!b){effect.el.remove();return false}
-      point.set((a.x+b.x)/2,(rabbit.root.position.y+.9),(a.z+b.z)/2).project(camera)
-      effect.el.style.left=((point.x+1)*innerWidth/2)+'px'
-      effect.el.style.top=((1-point.y)*innerHeight/2)+'px'
-      return true
-    })
+    if(!menu.hidden&&now>next){
+      next=now+250
+      if(!free()||document.querySelector('dialog[open]'))close()
+      else if(!options.hidden)refresh()
+    }
+    if(!prompt.hidden&&(now>=until || (invite&&!players.has(invite.id))))dismiss()
+    for(const fx of effects){
+      const {a,b,el,start}=fx
+      if(now-start>1900||!a.kissing(start)||(b&&!b.kissing(start))){
+        el.remove()
+        effects.delete(fx)
+        continue
+      }
+      a.nose.getWorldPosition(point)
+      if(b)point.lerp(b.nose.getWorldPosition(nose),.5)
+      point.y+=.14
+      const far=point.distanceToSquared(camera.position)>42**2
+      point.project(camera)
+      el.hidden=far||Math.abs(point.z)>1||Math.abs(point.x)>1||Math.abs(point.y)>1
+      if(!el.hidden)el.style.transform='translate3d('+((point.x+1)*innerWidth/2)+'px,'+((1-point.y)*innerHeight/2)+'px,0)'
+    }
   }
-  function clear(){close();for(const effect of effects)effect.el.remove();effects=[]}
-  return {receive,update,clear,close}
+  function clear(){
+    dismiss()
+    close()
+    roster=''
+    nearby.replaceChildren()
+    for(const {el} of effects)el.remove()
+    effects.clear()
+  }
+  return {receive,update,clear}
 }

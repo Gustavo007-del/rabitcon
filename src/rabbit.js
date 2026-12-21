@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { asset } from './world.js'
+import { asset, floorHeight } from './world.js'
 
 const { sin, cos, PI, exp } = Math
 const { clamp, smoothstep, lerp, damp } = THREE.MathUtils
@@ -83,35 +83,59 @@ export function createPeerRabbit() {
   const scene = clone(template)
   const root = new THREE.Group()
   root.name = 'Rabbit'
-  root.add(scene)
-  let pack,flames
+  // Gestures live below the networked root, so they never move a player's
+  // collision body, camera target, or map marker.
+  const body=new THREE.Group()
+  root.add(body)
+  body.add(scene)
+  let pack,flames,power=0
   const rabbit={root,update,dispose,setJetpack}
   function setJetpack(owned){
     if(!owned){
       pack?.removeFromParent();flames?.removeFromParent()
-      for(const jet of flames?.children||[]){jet.geometry.dispose();jet.material.dispose()}
-      pack=flames=null;jetpackUsers.delete(rabbit);return
+      flames?.dispose()
+      flames?.geometry.dispose()
+      flames?.material.dispose()
+      pack=flames=null;power=0;jetpackUsers.delete(rabbit);return
     }
     jetpackUsers.add(rabbit)
     if(pack)return
     if(!jetpackTemplate)return loadJetpack()
     pack=jetpackTemplate.clone(true)
-    pack.position.set(0,.36,.20)
-    pack.rotation.y=Math.PI
-    pack.scale.setScalar(.63)
     pack.traverse(part=>{if(part.isMesh)part.castShadow=part.receiveShadow=true})
-    root.add(pack)
-    flames=new THREE.Group()
-    const blue=new THREE.MeshBasicMaterial({color:0x8feaff,transparent:true,opacity:.82,depthWrite:false})
-    const amber=new THREE.MeshBasicMaterial({color:0xffc56f,transparent:true,opacity:.48,depthWrite:false})
-    for(const x of [-.085,.085])for(const [size,mat] of [[.055,amber],[.032,blue]]){
-      const jet=new THREE.Mesh(new THREE.ConeGeometry(size,size*3,9),mat)
-      jet.position.set(x,.13,.20)
-      jet.rotation.z=Math.PI
-      flames.add(jet)
-    }
+    body.add(pack)
+    // One draw for two jets. Each plume is rooted in a nozzle and narrows
+    // away from the blue-white core, with a ripple moving down the exhaust.
+    const shell=new THREE.CylinderGeometry(.041,.004,1,14,14,true).translate(0,-.5,0)
+    const fire=new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,uniforms:{clock:{value:0}},
+      vertexShader:`
+        uniform float clock;
+        varying float t,edge;
+        void main(){
+          t=-position.y;
+          vec3 p=position;
+          float pulse=sin(t*24.-clock*38.+instanceMatrix[3].x*32.);
+          p.xz*=1.+.56*sin(t*4.)+.14*pulse;
+          p.x+=.013*pulse*t;
+          vec4 v=modelViewMatrix*instanceMatrix*vec4(p,1.);
+          edge=abs(dot(normalize(normalMatrix*vec3(normal.x,0.,normal.z)),normalize(v.xyz)));
+          gl_Position=projectionMatrix*v;
+        }`,
+      fragmentShader:`
+        varying float t,edge;
+        void main(){
+          vec3 plume=mix(vec3(.045,.56,1.),vec3(1.,.24,.018),smoothstep(.08,.45,t));
+          plume=mix(plume,vec3(1.,.98,.8),smoothstep(.52,.96,edge)*(1.-t));
+          gl_FragColor=vec4(plume,smoothstep(.0,.62,edge)*(1.-smoothstep(.23,1.,t)));
+          #include <colorspace_fragment>
+        }`
+    })
+    flames=new THREE.InstancedMesh(shell,fire,2)
+    for(let i=0;i<2;i++)flames.setMatrixAt(i,new THREE.Matrix4().makeTranslation(i ? .224 : -.224,0,0))
+    flames.position.set(0,.14,.125)
     flames.visible=false
-    root.add(flames)
+    pack.add(flames)
   }
   const scale = .72 / 1.819
   scene.scale.setScalar(scale)
@@ -127,12 +151,56 @@ export function createPeerRabbit() {
     paw: bones['Paw'+s], thigh: bones['Thigh'+s], hock: bones['Hock'+s]
   }))
 
-  let phase = 0, stride = 0, jumpPitch = 0, prevAir = 0,action='',actionUntil=0
-  function act(kind,until){action=kind;actionUntil=until}
-  function update(dt, time, speed = 0, air = 0) {
+  let phase = 0, stride = 0, jumpPitch = 0, prevAir = 0,gesture
+  rabbit.nose=Nose
+  rabbit.kissing=start=>gesture?.kind==='kiss'&&gesture.start===start
+  function act(kind,start,partner,reverse=false){
+    body.position.set(0,0,0)
+    body.rotation.y=0
+    gesture={kind,start,partner,reverse}
+  }
+  function gesturePose(speed,air){
+    const {kind,start,partner}=gesture
+    const t=(performance.now()-start)/1900
+    if(t>=1||air>.02||speed>1||(partner&&(!partner.root.parent||!partner.kissing(start)))){
+      gesture=null
+      body.position.set(0,0,0)
+      body.rotation.y=0
+      return
+    }
+    const weight=smoothstep(t,0,.29)*(1-smoothstep(t,.64,1))
+    if(kind==='wave'){
+      legs[0].arm.rotation.x+=weight*(-1.3+.32*sin(t*26))
+    }else if(kind==='bow'){
+      Chest.rotation.x+=weight*.48
+      Head.rotation.x+=weight*.3
+    }else if(kind==='kiss'){
+      if(partner){
+        const p=root.position,q=partner.root.position
+        const dx=q.x-p.x,dz=q.z-p.z,distance=Math.hypot(dx,dz)
+        const yaw=distance<.001 ? (gesture.reverse?PI:0) : Math.atan2(-dx,-dz)
+        const angle=yaw-root.rotation.y
+        body.rotation.y=Math.atan2(sin(angle),cos(angle))*weight
+        // The nose lies 35 cm ahead of the rig. Meet at the midpoint,
+        // and ease both rabbits back to their own footprints afterwards.
+        const travel=(distance*.5-.36)*weight
+        const x=p.x-sin(yaw)*travel,z=p.z-cos(yaw)*travel
+        body.position.set(-sin(angle)*travel,floorHeight(x,z)+.013-p.y+.055*sin(weight*PI),-cos(angle)*travel)
+      }
+      Head.rotation.x-=weight*.09
+      Head.rotation.y*=1-weight
+      Head.rotation.z+=weight*.12
+      Chest.position.z+=weight*(partner ? .018 : .12)
+      if(t>.34&&t<.58)eyes.visible=glints.visible=false
+      if(!partner)legs[0].arm.rotation.x-=weight*(1.1+.32*cos(t*9))
+    }
+  }
+  function update(dt, time, speed = 0, air = 0, boosting=false) {
     if(flames){
-      flames.visible=air>.15
-      flames.scale.y=.8+.22*Math.sin(time*36)
+      power=damp(power,boosting?1:0,18,dt)
+      flames.visible=power>.025 && air>.02
+      flames.scale.y=power*(.88+.06*sin(time*43)+.04*sin(time*71))
+      flames.material.uniforms.clock.value=time
     }
     const fast = clamp(speed/9, 0, 1)
     const jump = smoothstep(air, 0, .35)
@@ -152,7 +220,8 @@ export function createPeerRabbit() {
     const reach = run*arc + jump
     const flex = run*(1-arc)
     const lift = run*arc*lerp(.139,.288,fast)
-    const pitch = -.202*sin(2*PI*t)*run + jumpPitch*jump
+    if(pack)pack.position.y=lift+.003*power*sin(time*28)
+    const pitch = -.202*sin(2*PI*t)*run + jumpPitch*jump*(1-power)
     const breathe = sin(time*4.8 + .28*sin(time*.7))
     const sniff = (.58+.42*sin(2.62*time))*(1-stride)
     const look = sin(.86*time)*Math.pow(.5+.5*sin(time*.68), 4)*(1-stride)*(1-jump)
@@ -162,8 +231,9 @@ export function createPeerRabbit() {
     Pelvis.position.y = -.41-.015*flex
     Chest.position.z = .21+.087*reach-.019*flex
     Chest.scale.set(1+.012*breathe, 1+.013*breathe, 1)
-    Chest.rotation.x = .047*flex - .71*pitch + .03*reach
+    Chest.rotation.x = .047*flex - .71*pitch + .03*reach - .35*power
     Head.rotation.set(-.053-.04*sniff+.033*breathe+.084*flex-.21*pitch, .56*look, -.13*look)
+    Head.rotation.x+=power*.1
     Nose.position.y = .12 + sniff*.009*sin(26*time)
     Nose.scale.x = 1+sniff*.098*cos(26*time)
     Tail.rotation.x = .26*reach + .075*sin(5.9*time)
@@ -182,22 +252,21 @@ export function createPeerRabbit() {
       tip.rotation.x = -.058-.21*reach+.094*lag
       tip.rotation.z = sign*.119*flick*sin(18*time)
       const fore = reach*(.485+.265*sin(t*2*PI)+.1*sign*(t-.47))
-      arm.rotation.x = -fore+.118*flex
+      arm.rotation.x = -fore+.118*flex+power*.62
+      arm.rotation.z=sign*power*.32
       paw.rotation.x = fore*.64+.11*reach
       thigh.position.z = -.113-.082*reach
       thigh.rotation.x = reach*.745-.075*flex
       hock.rotation.x = -reach*.365-.055*flex
-      if(performance.now()<actionUntil && action==='wave' && sign>0)arm.rotation.x=-1.3+.32*sin(time*14)
     }
-    if(performance.now()<actionUntil){
-      if(action==='bow'){Chest.rotation.x+=.48;Head.rotation.x+=.3}
-      if(action==='kiss'){Head.rotation.x-=.23;Chest.position.z+=.07}
-    }
+    if(gesture)gesturePose(speed,air)
   }
   update(0, 0)
   function dispose() {
     jetpackUsers.delete(rabbit)
-    for(const jet of flames?.children||[]){jet.geometry.dispose();jet.material.dispose()}
+    flames?.dispose()
+    flames?.geometry.dispose()
+    flames?.material.dispose()
     root.removeFromParent()
     coat.skeleton.dispose()
     coat.material.dispose()

@@ -7,7 +7,7 @@ import { castVine, bindVine } from './vines.mjs'
 import {changeDoor,crossesWall} from './doors.mjs'
 import {board,reserve,interruptRide} from './zipline.mjs'
 import {abandonBoat,boatCommand,moored} from '../src/boat-motion.js'
-import {cabins,nearDoor} from '../src/world.js'
+import {cabins,nearDoor,cabinAt} from '../src/world.js'
 
 const colors = ['#f9d187', '#b1dece', '#f9bba5', '#adcfef', '#eee2a2', '#d8b8df', '#cee19f', '#efb8c8']
 const maxPlayers = 64
@@ -22,11 +22,12 @@ function makePlayer(online, {id,name,username,gender,unlockedItems=[]}) {
   return { id, name, username, gender, color, jetpack:unlockedItems.includes('jetpack'), ...spawn(online), ...startPose, voice: false }
 }
 
-function pose({ player: { id, x, z, yaw, speed, air } }) {
+function pose({ player: { id, x, z, yaw, speed, air, jetpack, boosting } }) {
   // Millimetre precision keeps movement batches small without quantizing the
   // coordinates used for server-side terrain checks and reconnects.
   const round = value => Math.round(value * 1000) / 1000
-  return { id, x: round(x), z: round(z), yaw: round(yaw), speed: round(speed), air: round(air) }
+  return { id, x: round(x), z: round(z), yaw: round(yaw), speed: round(speed), air: round(air),
+    ...(jetpack && {boosting:!!boosting && air>0}) }
 }
 
 function bucket(capacity, perSecond) {
@@ -70,6 +71,25 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
   })
   const online = new Map(), sessions = new Map(), changes = new Set()
   const remote = new Map()
+  const invitations = new Map()
+  const guest = id => (online.get(id)||remote.get(id))?.player
+  function forgetInvitations(id){
+    invitations.delete(id)
+    for(const [to,invite] of invitations)if(invite.id===id)invitations.delete(to)
+  }
+  function available(p){
+    return p && !p.air && !p.aboard && !(p.ride?.until>Date.now() || p.vine?.until>Date.now())
+  }
+  function together(a,b){
+    if(!available(a)||!available(b)||a.id===b.id||Math.hypot(b.x-a.x,b.z-a.z)>3.2)return false
+    if(crossesWall(a,b.x,b.z,doors))return false
+    for(let i=1;i<8;i++)if(!walkable(a.x+(b.x-a.x)*i/8,a.z+(b.z-a.z)*i/8,doors))return false
+    return true
+  }
+  function actionEvent(event){
+    if(shared)shared.publish(event)
+    receive(event)
+  }
   const doors=[]
   let boat=moored()
   const shared = databaseUrl && sharedRoom({databaseUrl,room,receive,failed(){
@@ -78,6 +98,23 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
   }})
 
   function receive(event) {
+    if(event.type==='kiss-invite'){
+      const to=online.get(event.target)
+      if(!to || !together(guest(event.id),to.player))return
+      const pending=invitations.get(event.target)
+      if(pending?.until>Date.now())return
+      invitations.set(event.target,event)
+      return send(to.socket,{...event,ttl:event.until-Date.now()})
+    }
+    if(event.type==='kiss-declined'){
+      const to=online.get(event.target)
+      if(to)send(to.socket,event)
+      return
+    }
+    if(event.type==='action' && event.action==='kiss' && event.target){
+      forgetInvitations(event.id)
+      forgetInvitations(event.target)
+    }
     if(event.type==='boat'){
       if(event.boat.rev<=boat.rev)return
       boat=event.boat
@@ -138,7 +175,10 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
       if(sameCall(target?.player.voice,scope)) send(target.socket,packet)
       return
     }
-    if(event.type === 'leave') remote.delete(event.id)
+    if(event.type === 'leave'){
+      forgetInvitations(event.id)
+      remote.delete(event.id)
+    }
     if(event.type === 'moves') for(const pose of event.players) {
       const p=remote.get(pose.id)
       if(p) Object.assign(p.player,pose)
@@ -181,8 +221,10 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
     peer.expires = Date.now() + resumeMs
     interruptRide(peer.player)
     Object.assign(peer.player, { speed: 0, air: 0, voice: false })
+    delete peer.player.boosting
     changes.delete(peer)
     online.delete(id)
+    forgetInvitations(id)
     broadcast({ type: 'leave', id })
     if(shared) {
       shared.leave(peer)
@@ -228,7 +270,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
     const frames = bucket(240, 75), invalid = bucket(6, .5), allowVine=bucket(2,1),allowAction=bucket(2,.7)
     let casting=false
     const allowDoor=bucket(2,1.6)
-    const allowRide=bucket(2,.5)
+    const allowRide=bucket(2,.5),allowEquip=bucket(2,.5)
     const allowBoat=bucket(4,1.5),allowSteer=bucket(4,9)
     let steering=false
     let boarding=false
@@ -416,37 +458,51 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
           },()=>socket.close(1012,'Rejoining meadow'))
           return
         }
+        case 'kiss-reply': {
+          const invite=invitations.get(player.id)
+          if(!invite || invite.token!==msg.token)return
+          invitations.delete(player.id)
+          const other=guest(invite.id)
+          if(invite.until<=Date.now() || !other)return
+          if(msg.accept!==true)return actionEvent({type:'kiss-declined',target:other.id,id:player.id})
+          if(boarding || !together(other,player))return error('Stand together on open ground to kiss.')
+          return actionEvent({type:'action',action:'kiss',id:other.id,target:player.id,at:Date.now()})
+        }
         case 'action': {
-          if(!allowAction()||player.vine?.until>Date.now()||player.ride||player.aboard)return
+          if(!allowAction() || boarding || !available(player))return
           if(!['wave','bow','kiss'].includes(msg.action))return malformed()
-          let target
-          if(msg.action==='kiss'){
-            target=(online.get(msg.target)||remote.get(msg.target))?.player
-            if(!target||target.id===player.id||target.ride||target.aboard||target.vine?.until>Date.now()||
-              Math.hypot(target.x-player.x,target.z-player.z)>3.2)return error('Move closer to a free rabbit.')
+          if(msg.action==='kiss' && msg.target!==undefined){
+            const target=guest(msg.target)
+            if(!together(player,target))return error('Stand together on open ground to kiss.')
+            return actionEvent({type:'kiss-invite',id:player.id,target:target.id,
+              token:randomBytes(12).toString('hex'),until:Date.now()+10000})
           }
-          const event={type:'action',id:player.id,action:msg.action,target:target?.id,at:Date.now()}
-          if(shared)shared.publish(event)
-          return broadcast(event)
+          return actionEvent({type:'action',id:player.id,action:msg.action,at:Date.now()})
         }
         case 'move': {
           if(player.vine?.until>Date.now())return
           const { x, z, yaw, speed, air } = msg
+          const boosting=msg.boosting===true
           if (![x, z, yaw, speed, air].every(Number.isFinite) ||
+            (boosting && (!player.jetpack || speed>0 || air<=0)) ||
+            (boosting && player.boosting && Math.hypot(x-player.x,z-player.z)>.01) ||
+            ((boosting||air>1.1) && cabinAt(x,z)>=0) ||
             speed < 0 || speed > 9.01 || air < 0 || air > (player.jetpack?16.01:1.1) ||
-            air-player.air>Math.max(.8,(performance.now()-peer.lastMove)*.012) || !walkable(x, z,doors) ||
+            air-player.air>Math.max(player.jetpack?1.65:.8,(performance.now()-peer.lastMove)*.012) || !walkable(x, z,doors) ||
             !peer.distance(Math.hypot(x - player.x, z - player.z)) || crossesWall(player,x,z,doors)) {
             return reply({ type: 'position', player })
           }
           Object.assign(player, { x, z, yaw: yaw % (2 * Math.PI), speed, air })
+          if(player.jetpack)player.boosting=boosting
           peer.lastMove = performance.now()
           changes.add(peer)
           return
         }
         case 'jetpack': {
+          if(player.jetpack||!allowEquip())return
           authorize().then(ok=>{
             if(!ok||peer.socket!==socket)return
-            const owned=identity.unlockedItems.includes('jetpack')
+            const owned=!!identity.unlockedItems?.includes('jetpack')
             if(player.jetpack===owned)return
             player.jetpack=owned
             const event={type:'jetpack',id:player.id,owned}
@@ -459,6 +515,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
           if (!(player.vine?.until>Date.now()) && peer.allowReset()) {
             const peers=shared ? new Map([...remote,...online]) : online
             Object.assign(player, spawn(peers, { x: 0, z: 0 }, player), startPose)
+            delete player.boosting
             changes.add(peer)
           }
           return reply({ type: 'position', player })
@@ -512,6 +569,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
       const p = peer.player
       if ((p.speed || p.air) && now - peer.lastMove > 1000) {
         p.speed = p.air = 0
+        delete p.boosting
         changes.add(peer)
       }
     }
