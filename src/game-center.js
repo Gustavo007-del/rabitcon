@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {counterWidth,gameTable,gangway,height,nearGameTable} from './world.js'
+import {counterWidth,gameTable,gangway,height,nearGameTable,smooth} from './world.js'
 import {paintedParts} from './painted-parts.js'
 import {createVoyage} from './archer-voyage.js'
 import {buildSkiff} from './skiff.js'
 import {buildMarquee} from './archer-sign.js'
+import {createFishing} from './fishing.js'
 
 const brass=0xe6a342,leather=0x632613,teal=0x075b60,ivory=0xffeabb
 
@@ -175,14 +176,57 @@ export function buildGameTable(scene,timber,archerSign,uniforms){
   }
 }
 
-export function createGameCenter(controls,rabbit){
+export function createGameCenter(controls,rabbit,renderer,models,gate,store){
   const button=document.getElementById('play-game')
   const menu=document.getElementById('game-center')
   const boating=document.getElementById('boating')
   const voyage=document.getElementById('archer-voyage')
-  let origin
+  const start=document.getElementById('start-game')
+  const result=document.getElementById('archer-result')
+  const setup=createFishing(menu,controls.sounds,renderer,()=>leave(true),models)
+  const status=document.getElementById('archer-start-status')
+  const solo=location.protocol==='file:'
+  let origin,fishing,roundId,paying
+  async function account(action,data={}){
+    const response=await fetch('/api/account',{
+      method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action,...data})
+    })
+    const payload=await response.json()
+    if(!response.ok)throw new Error(payload.error)
+    return payload
+  }
+  function scoreText(prefix,round){
+    return prefix+' · '+round.count+' caught · '+round.points+' pts'
+  }
+  async function pay(round,prefix,id){
+    const text=scoreText(prefix,round)
+    if(solo){
+      store.awardSolo(round.cash)
+      result.textContent=text+' · +'+round.cash+' cash'
+      return
+    }
+    result.textContent=text+' · Saving cash…'
+    for(let attempt=0;attempt<2;attempt++){
+      try {
+        const reward=await account('archer-finish',{roundId:id,shots:round.shots,end:round.end})
+        gate.setProfile(reward.player)
+        store.sync()
+        result.textContent=scoreText(prefix,reward)+' · +'+reward.cash+' cash'
+        return
+      } catch {
+        if(attempt===0)await new Promise(resolve=>setTimeout(resolve,550))
+      }
+    }
+    result.textContent=text+' · Cash could not be saved'
+  }
   function update(){
+    // Build one piece per frame on the first crossing, before the menu opens.
+    if(origin && !fishing)fishing=setup.next().value
     const {x,z}=rabbit.root.position
+    const distance=Math.hypot(x-gameTable.x,z-gameTable.z)
+    const musicLevel=origin ? (controls.ride?.fishing ? .22 : .52) : 1-smooth(3,17,distance)
+    controls.sounds.carnival(musicLevel)
     const hidden=!nearGameTable(x,z) || !!controls.ride || controls.rooted || !boating.hidden ||
       controls.pose().air>0 || !controls.clear(x,z,controls.doors)
     if(button.hidden!==hidden)button.hidden=hidden
@@ -193,15 +237,31 @@ export function createGameCenter(controls,rabbit){
     // Keep the last grounded network pose at the launch point for this private ride.
     controls.stop()
     origin=controls.pose()
+    result.hidden=true
+    status.textContent=''
     controls.ride=createVoyage(origin,rabbit,()=>{
       voyage.close()
       menu.showModal()
-    })
+    },end)
     button.hidden=true
+    voyage.showModal()
+  }
+  function leave(expired=false){
+    if(!menu.open)return
+    if(controls.ride.fishing){
+      const round=fishing.stop()
+      paying=pay(round,expired?'Time’s up':'Round ended',roundId).finally(()=>{paying=null})
+      result.hidden=false
+    }
+    controls.ride.fishing=null
+    menu.close()
+    controls.ride.returnHome()
     voyage.showModal()
   }
   function end(){
     if(!origin)return
+    controls.ride?.fishing?.stop()
+    result.hidden=true
     voyage.close()
     menu.close()
     controls.stop()
@@ -211,7 +271,28 @@ export function createGameCenter(controls,rabbit){
     update()
   }
   button.onclick=open
-  voyage.oncancel=menu.oncancel=end
-  document.getElementById('end-game').onclick=end
+  start.onclick=async()=>{
+    const ride=controls.ride
+    start.disabled=true
+    status.textContent=''
+    try{
+      if(paying)await paying
+      if(!menu.open || ride!==controls.ride)return
+      roundId=solo ? null : (await account('archer-start')).roundId
+      if(!menu.open || ride!==controls.ride)return
+      fishing.start()
+      ride.fishing=fishing
+    }catch{
+      status.textContent='Could not start the round. Tap Start Game to retry.'
+    }finally{start.disabled=false}
+  }
+  voyage.oncancel=e=>e.preventDefault()
+  menu.oncancel=e=>{e.preventDefault();leave()}
+  const endButton=document.getElementById('end-game')
+  endButton.onclick=()=>leave()
+  // Browsers can suppress clicks from a second finger while aiming or drawing.
+  endButton.onpointerup=e=>{
+    if(e.pointerType==='touch' && !e.isPrimary && document.elementFromPoint(e.clientX,e.clientY)===endButton)leave()
+  }
   return {open,update,end}
 }

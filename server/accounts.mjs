@@ -1,11 +1,13 @@
 import { randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } from 'node:crypto'
 import { promisify } from 'node:util'
 import { Pool } from 'pg'
+import {countdownDuration, replayRound} from '../src/archer-round.js'
 
 const derive = promisify(scrypt)
 const digest = text => createHash('sha256').update(text).digest('hex')
 const lifetime = 30*86400
 const maxAccountRequestBytes=1024*1024
+const archerColumns = {archer_round:'TEXT', archer_started:'BIGINT', archer_receipt:'TEXT'}
 const schema = `
 CREATE TABLE IF NOT EXISTS rabitcon_players (
   id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, display_name TEXT NOT NULL,
@@ -30,6 +32,10 @@ async function database(url, filename) {
       db.exec("ALTER TABLE rabitcon_players ADD COLUMN gender TEXT NOT NULL DEFAULT 'other'")
     if(!db.prepare("PRAGMA table_info(rabitcon_players)").all().some(c=>c.name==='balance'))
       db.exec("ALTER TABLE rabitcon_players ADD COLUMN balance INTEGER NOT NULL DEFAULT 500")
+    const columns=new Set(db.prepare("PRAGMA table_info(rabitcon_players)").all().map(c=>c.name))
+    for(const [name,type] of Object.entries(archerColumns)){
+      if(!columns.has(name))db.exec("ALTER TABLE rabitcon_players ADD COLUMN "+name+" "+type)
+    }
     return {query:(sql,args=[])=>db.prepare(sql).get(...args),close:()=>db.close()}
   }
   const address=new URL(url)
@@ -40,6 +46,7 @@ async function database(url, filename) {
     await pool.query("BEGIN; SELECT pg_advisory_xact_lock(hashtext('rabitcon_accounts'));"+schema+
       "ALTER TABLE rabitcon_players ADD COLUMN IF NOT EXISTS gender TEXT NOT NULL DEFAULT 'other';"+
       "ALTER TABLE rabitcon_players ADD COLUMN IF NOT EXISTS balance INTEGER NOT NULL DEFAULT 500;"+
+      Object.entries(archerColumns).map(([name,type])=>'ALTER TABLE rabitcon_players ADD COLUMN IF NOT EXISTS '+name+' '+type+';').join('')+
       'ALTER TABLE rabitcon_players ENABLE ROW LEVEL SECURITY; ALTER TABLE rabitcon_sessions ENABLE ROW LEVEL SECURITY; ALTER TABLE rabitcon_limits ENABLE ROW LEVEL SECURITY; COMMIT')
   } catch(e) { await pool.end(); throw e }
   return {async query(sql,args=[]){
@@ -109,6 +116,31 @@ export function accounts({url,filename='.rabitcon.sqlite',secure=!!url}={}) {
         if(key) await query('DELETE FROM rabitcon_sessions WHERE digest=?',key)
         res.setHeader('Set-Cookie',cookie+'=; Max-Age=0'+attributes)
         return send(200,{player:null})
+      }
+      if(action==='archer-start' || action==='archer-finish') {
+        const account=(await session(key))?.profile
+        if(!account)return fail(401,'Sign in to earn Aqua Archer cash.')
+        if(action==='archer-start'){
+          const roundId=randomUUID()
+          await query('UPDATE rabitcon_players SET archer_round=?, archer_started=?, archer_receipt=NULL WHERE id=?',
+            roundId,Date.now(),account.id)
+          return send(200,{roundId})
+        }
+        if(typeof data.roundId!=='string' || data.roundId.length!==36)return fail(400,'Invalid Aqua Archer round.')
+        const active=await query('SELECT * FROM rabitcon_players WHERE id=? AND archer_round=?',account.id,data.roundId)
+        if(!active)return fail(409,'This Aqua Archer round has expired.')
+        if(active.archer_receipt)return send(200,{...JSON.parse(active.archer_receipt),player:profile(active)})
+        const elapsed=Date.now()-Number(active.archer_started)
+        if(elapsed>10*60*1000 || data.end>Math.max(0,elapsed-countdownDuration+150))
+          return fail(400,'Invalid Aqua Archer round time.')
+        const reward=replayRound(data.shots,data.end)
+        if(!reward)return fail(400,'Invalid Aqua Archer shot history.')
+        const updated=await query(`UPDATE rabitcon_players SET balance=balance+?,archer_receipt=?
+          WHERE id=? AND archer_round=? AND archer_receipt IS NULL RETURNING *`,
+          reward.cash,JSON.stringify(reward),account.id,data.roundId)
+        const row=updated??await query('SELECT * FROM rabitcon_players WHERE id=? AND archer_round=?',account.id,data.roundId)
+        if(!row?.archer_receipt)return fail(409,'This Aqua Archer round has expired.')
+        return send(200,{...JSON.parse(row.archer_receipt),player:profile(row)})
       }
       if(action==='purchase') {
         const account=(await session(key))?.profile

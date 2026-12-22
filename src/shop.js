@@ -56,6 +56,15 @@ export function createShop(controls,rabbit,gate,onJetpack){
     try {return JSON.parse(localStorage.getItem('rabitcon-solo-shop'))||soloProfile}
     catch {return soloProfile}
   }
+  function saveSolo(state){
+    soloProfile=state
+    try{localStorage.setItem('rabitcon-solo-shop',JSON.stringify(state))}catch{}
+  }
+  function awardSolo(cash){
+    const state=profile()
+    saveSolo({...state,balance:state.balance+cash})
+    sync()
+  }
   function sync(){
     const state=profile()
     balance.lastElementChild.textContent=state?.balance??'—'
@@ -93,8 +102,7 @@ export function createShop(controls,rabbit,gate,onJetpack){
       if(solo){
         if(state.balance<product.price.amount)throw new Error('Not enough Meadow coins.')
         state={...state,balance:state.balance-product.price.amount,unlockedItems:[...state.unlockedItems,product.id]}
-        soloProfile=state
-        try{localStorage.setItem('rabitcon-solo-shop',JSON.stringify(state))}catch{}
+        saveSolo(state)
       }else{
         const response=await fetch('/api/account',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'purchase',productId:product.id})})
         const result=await response.json()
@@ -142,5 +150,5 @@ export function createShop(controls,rabbit,gate,onJetpack){
     if((me || solo) && ready())open.hidden=false
     else if(!open.hidden || dialog.open)close()
   }
-  return {use,update,close,sync}
+  return {use,update,close,sync,awardSolo}
 }

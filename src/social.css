@@ -23,7 +23,8 @@
   width:min(250px,100%);padding:15px 20px;border-radius:30px;border:1px solid #fff6;
   font-size:16px;font-weight:600;background:#ffffff15;
 }
-#game-center #start-game{background:#ffe3aa;color:#273b30;opacity:.7;cursor:default}
+#game-center #start-game{background:#ffe3aa;color:#273b30}
+#game-center #start-game:hover{background:#ffedc7}
 #end-game{margin-top:14px}
 #game-center #end-game:hover{background:#ffffff30}
 .interaction:disabled{opacity:.76;cursor:default}

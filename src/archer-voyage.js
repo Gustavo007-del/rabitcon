@@ -44,27 +44,40 @@ export function skiffPose(seconds,time){
   return {x:point.x,y:bob,z:point.y,yaw,pitch,roll,speed}
 }
 
-export function createVoyage(start,rabbit,arrive){
+export function createVoyage(start,rabbit,arrive,finishTrip){
   const path=boardingRoute(start)
   const length=path.getLength()
   const run=Math.max(.65,length/4.1)
   const departure=run+leap+.34
+  const arrival=departure+crossing+.65
   const target=new THREE.Vector3(),seat=new THREE.Vector3()
   const hull=new THREE.Quaternion(),rotation=new THREE.Euler()
   const facing=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,-Math.PI/2,0))
-  let elapsed=0,arrived=false
-  const trip={animate,skiff:null}
+  const originEye=new THREE.Vector3(),originView=new THREE.Quaternion()
+  let elapsed=0,arrived=false,returning=false
+  const trip={animate,skiff:null,fishing:null,returnHome(){returning=true}}
   function animate(dt,time,camera){
-    elapsed+=dt
+    if(trip.fishing)return
+    if(!elapsed){
+      originEye.copy(camera.position)
+      originView.copy(camera.quaternion)
+    }
+    if(returning)elapsed=Math.max(0,elapsed-dt)
+    else elapsed=Math.min(arrival,elapsed+dt)
     const sailing=elapsed-departure
     const boat=trip.skiff=skiffPose(sailing,time)
+    if(returning){
+      // Turn at the lake, follow the course in reverse, then align with the berth.
+      const turn=1-smooth(crossing-.75,crossing+.65,sailing)
+      boat.yaw+=Math.PI*turn*smooth(-.34,1.2,sailing)
+    }
     const hero=rabbit.root
     const hop=clamp((elapsed-run)/leap)
     const air=2.6*hop*(1-hop)
     const progress=clamp(elapsed/run)
     const point=path.getPoint(progress)
     const direction=path.getTangent(progress)
-    const heading=Math.atan2(-direction.x,-direction.y)
+    const heading=Math.atan2(-direction.x,-direction.y)+(returning?Math.PI:0)
     const turn=Math.atan2(Math.sin(heading-hero.rotation.y),Math.cos(heading-hero.rotation.y))
     hull.setFromEuler(rotation.set(boat.roll,boat.yaw,boat.pitch,'YXZ'))
     seat.set(0,.405,0).applyQuaternion(hull).add(boat)
@@ -88,8 +101,14 @@ export function createVoyage(start,rabbit,arrive){
     target.y+=.42+air*.42
     target.z-=.42*(1-board)+.025*boat.speed
     camera.lookAt(target)
+    if(returning){
+      const blend=1-smooth(0,Math.min(run,.55),elapsed)
+      camera.position.lerp(originEye,blend)
+      camera.quaternion.slerp(originView,blend)
+    }
     camera.updateMatrixWorld()
-    if(!arrived && sailing>=crossing+.65){
+    if(returning && !elapsed)return finishTrip()
+    if(!arrived && elapsed>=arrival){
       arrived=true
       arrive()
     }
