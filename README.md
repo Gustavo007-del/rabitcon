@@ -50,7 +50,7 @@ For development run `npm run dev`. Rebuild with `npm run build` after changes to
 | Sprint | Hold Shift while moving |
 | Swim | Walk into the lake to paddle automatically. Use Shift or push the stick to its edge to swim faster. Stop to float or swim back to shore to walk. |
 | Jump | Tap Space |
-| Jetpack | Tap Space or the jump button outdoors for a jump with a brief pack animation. Hold to mount and fly. Steer with the camera, WASD, arrows or the touch stick. Release to stow the pack and glide down. Over the lake you land in the water and start swimming. |
+| Jetpack | Tap Space or the jump button outdoors for a jump with a quick suit animation. Hold to fasten the gear, lower the goggles and deploy the wings before takeoff. Steer with the camera, WASD, arrows or the touch stick. Release to fold away the gear and glide down. Over the lake you land in the water and start swimming. |
 | Orbit the rabbit | Drag the landscape |
 | Zoom | Wheel or camera distance slider |
 | Face north | N |
@@ -68,10 +68,13 @@ For development run `npm run dev`. Rebuild with `npm run build` after changes to
 | Close a dialog | Escape or its close button |
 | Return to the ridge | R |
 | Show or hide the interface | H |
-| Settings and pause | Escape or sliders |
+| Field bag | B or the backpack beside your health bar. Select Find to track a pickup on the minimap. |
+| Settings and pause | Escape or the gear menu, then Controls & graphics |
 | Fullscreen | F where supported |
 
-Touch devices have a movement stick and jump button. Push the stick to its edge to sprint. Drag the rest of the view to orbit. World sounds start with the first interaction. The speaker remembers your mute preference.
+Touch devices have a movement stick and jump button. Push the stick to its edge to sprint. Drag the rest of the view to orbit. World sounds start with the first interaction. The gear menu remembers your mute preference.
+
+Walk over finds to collect them. A ruby heart restores up to 25 HP or goes in the bag at full health. Carrots restore 10 HP. Pink thorns take up to 15 HP and leave at least 1 HP. Coins add 5 to the wallet. Trade a glacier crystal for 20 coins in the bag. A found jetpack permanently unlocks the same gear as the shop. Pickups are personal and refill after five minutes, except owned gear. The shared server checks collection range and saves health and items to the account. Offline play uses this browser's solo save.
 
 The map follows the actual terrain, trees, shoreline and cabins. Drag to pan, scroll or pinch to zoom, and select a player to locate them. **Face rabbit** turns your view toward that player. **Find me** centers your own marker. The setting and place names are fictional.
 
@@ -112,11 +115,13 @@ Open the files in [blender](blender) with Blender 5.2 or newer. Their image text
 | File | Editable contents |
 | --- | --- |
 | [Rabbit.blend](blender/Rabbit.blend) | Pose the Rabbit armature in Pose Mode. Body, guard hairs, eyes, glints and whiskers are separate. |
+| [FlightSuit.blend](blender/FlightSuit.blend) | Edit the separate goggle frame, lenses, instruments, guards and wings. The rabbit and pack are fit guides. Export only the flight gear collection with custom properties and vertex colors to `public/models/flight-suit.glb`. To regenerate both files from scratch, run Blender with `--background --factory-startup --python scripts/flight-suit.py`. |
 | [Cabin.blend](blender/Cabin.blend) | The Cabin collection has 21 parts, including hinged doors, wall sections, firewood, tile sets and roof framing. The building is an exterior model. |
 | [Fir.blend](blender/Fir.blend) | Edit the trunk, dry twigs and four foliage sections. Use Material Preview for needle transparency. |
 | [Zipline.blend](blender/Zipline.blend) | Full-size stations, cable and trolley. Run Blender in the background with `--factory-startup --python scripts/zipline.py` to rebuild the editable file and the local-space GLB. The web scene supplies the cable curve and motion. |
 | [Boat.blend](blender/Boat.blend) | South dock and four-seat launch, grouped separately. Rebuild the editable scene and `public/models/boat.glb` with Blender in the background using `--factory-startup --python scripts/boat.py`. |
 | [Shop.blend](blender/Shop.blend) | Clover & Pine, including awning, flowers, lettering, lanterns and glazing. Run Blender in the background with `--factory-startup --python scripts/shop.py` to regenerate the editable model and `public/models/shop.glb`. |
+| [Collectibles.blend](blender/Collectibles.blend) | Ruby heart, carrot, coin, crystal and thorns. Run Blender in the background with `--factory-startup --python scripts/collectibles.py` to regenerate this file and `public/models/collectibles.glb`. |
 | Alpenglow.blend | The assembled valley includes the terrain and mountains, animated lake, rocks, reeds, trees, cabins, rabbit and a sample patch of grass and flowers. |
 
 In the combined scene, use the Outliner to select a model or the first hut's individual parts. Other huts and nearby firs are collection instances. Use **Make Instances Real** for an independent object, then **Make Single User** for separate mesh data. Distant trees and aspens use textured planes. The rabbit is rigged in its rest pose. Real-time hopping, grass wind, camera-facing trees, and atmospheric lighting are implemented by the website. The lake has Blender shape keys for its waves.

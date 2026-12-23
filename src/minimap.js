@@ -69,6 +69,7 @@ export function createMinimap({trees,getPlayers,getBoat,open,destination}){
   const canvas=button.querySelector('canvas'),ctx=canvas.getContext('2d')
   const drawTerrain=terrainPatch(trees)
   const shapes=new Map(landmarks.map(p=>[p.name,new Path2D(p.path)]))
+  const find=new Path2D('M12 1L15 9L23 12L15 15L12 23L9 15L1 12L9 9Z')
   canvas.width=canvas.height=radius*4
   ctx.setTransform(2,0,0,2,radius*2,radius*2)
   ctx.lineJoin=ctx.lineCap='round'
@@ -90,7 +91,7 @@ export function createMinimap({trees,getPlayers,getBoat,open,destination}){
     ctx.translate(-12,-12)
     ctx.strokeStyle=selected?'#243a31':'#fff9e7'
     ctx.lineWidth=2.45
-    ctx.stroke(shapes.get(place.name))
+    ctx.stroke(shapes.get(place.name)??find)
     ctx.restore()
   }
   function update(now){
@@ -107,7 +108,9 @@ export function createMinimap({trees,getPlayers,getBoat,open,destination}){
     drawTerrain(ctx,me)
     circle(ctx,0,0,75,'#192e251c','#172d29a6',10)
     const pins=[],outer=[]
-    for(const p of places(me,boat)){
+    const markers=places(me,boat)
+    if(guide?.kind)markers.push(guide)
+    for(const p of markers){
       const selected=guide?.name===p.name
       const place=selected?guide:p
       if(!selected && place.name===(guide?.name==='Boat'?'Dock':'Boat') && distance(dock,boat)<12)continue
