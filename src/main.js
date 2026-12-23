@@ -9,6 +9,8 @@ import {play,$} from './play.js'
 import {createSocial} from './social.js'
 import {buildZipline} from './zipline.js'
 import {buildBoat} from './boat.js'
+import {buildGameTable} from './game-center.js'
+import {loadCreatures} from './archer-fish.js'
 import {buildShop} from './shop.js'
 import {accountGate} from './account.js'
 
@@ -33,6 +35,8 @@ async function start() {
     shadowTex:u(null),shadowMat:u(sun.shadow.matrix),seeds:u(randomTexture())
   }
   const loader=new THREE.TextureLoader()
+  const creatures=loadCreatures()
+  const marquee=loader.loadAsync(asset('/textures/aqua-archer.png'))
   const maps=Object.entries({grassMap:'grass_ground.jpg',leaves:'leafy_grass.jpg',gravel:'rock_ground.jpg',mountainMap:'granite.webp',rock:'rocky_terrain.jpg'})
     .map(async ([key,path])=>{
       const t=await loader.loadAsync(asset('/textures/'+path))
@@ -52,7 +56,8 @@ async function start() {
   await new Promise(done=>setTimeout(done,25))
   uniforms.shade=u(sunlight(trees))
   progress(53)
-  const [{update:updateHuts},drawZipline,drawBoat]=await Promise.all([house,zipline,boat,shop,range,...maps])
+  const [{update:updateHuts,timber},drawZipline,drawBoat,archerSign,archerModels]=await Promise.all([house,zipline,boat,marquee,creatures,shop,range,...maps])
+  const updateArcher=buildGameTable(scene,timber,archerSign,uniforms)
   const rabbit=await animal, updateTrees=await forest
   scene.add(rabbit.root)
   sky(scene,uniforms)
@@ -93,8 +98,13 @@ async function start() {
     social?.beforeUpdate(dt,time)
     controls.update(dt,time)
     social?.update(dt,time)
+    if(controls.ride?.fishing){
+      controls.ride.fishing.render(dt,camera.aspect)
+      return
+    }
     const p=rabbit.root.position
     updateHuts(controls.doors,p,uniforms.cabinMask.value)
+    updateArcher(time,camera,p,controls.ride?.skiff)
     uniforms.bunny.value.copy(p)
     if(!rabbit.root.visible)uniforms.bunny.value.set(9999,0,9999)
     uniforms.clock.value=time
@@ -129,7 +139,7 @@ async function start() {
   $('loader').classList.add('loaded')
   requestAnimationFrame(animate)
   await gate.ready
-  social=createSocial({controls,scene,camera,rabbit,trees,gate,drawZipline,drawBoat})
+  social=createSocial({controls,scene,camera,renderer,rabbit,trees,gate,drawZipline,drawBoat,archerModels})
 }
 $('retry').onclick=()=>location.reload()
 start().catch(err=>{

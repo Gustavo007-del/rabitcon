@@ -3,6 +3,49 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {asset,mix,wave,floorHeight} from './world.js'
 import {dock,berth,dockExit,onDock} from './dock.js'
 import {moored,seats,advance,boatCommand,distance,canBoardBoat,canCall,safeExit,keelDistanceSq,overHull} from './boat-motion.js'
+import {paintedParts} from './painted-parts.js'
+
+function trimLaunch(hull){
+  // LaunchEnamel uses pine green for the hull and brown for the upholstery.
+  const colors=hull.getObjectByName('LaunchEnamel').geometry.attributes.color
+  for(let i=0;i<colors.count;i++){
+    const r=colors.getX(i),g=colors.getY(i),b=colors.getZ(i)
+    if(g>r*3)colors.setXYZ(i,g*.055,g*.34,g*.92)
+    else if(r>b*5)colors.setXYZ(i,r*1.45,r*.98,r*.54)
+  }
+
+  const trim=paintedParts(),brass=0xe0ab51
+  // A swept windscreen ahead of the two forward seats.
+  const glass=new THREE.PlaneGeometry(1.34,.37,12,1)
+  const points=glass.attributes.position
+  const rails=[[],[]]
+  for(let i=0;i<points.count;i++){
+    const x=points.getX(i),top=points.getY(i)>0
+    const y=top ? 1.02 : .57
+    const z=-1.54+.45*x*x+(top ? .17 : 0)
+    points.setXYZ(i,x,y,z)
+    rails[Number(top)].push([x,y,z])
+  }
+  glass.computeVertexNormals()
+  hull.add(new THREE.Mesh(glass,new THREE.MeshStandardMaterial({
+    color:0x89d4dc,roughness:.16,transparent:true,opacity:.38,side:THREE.DoubleSide,depthWrite:false
+  })))
+  for(const rail of rails){
+    for(let i=1;i<rail.length;i++)trim.rod(rail[i-1],rail[i],.016,brass)
+  }
+  for(const i of [0,6,12])trim.rod(rails[0][i],rails[1][i],.021,brass)
+
+  // A striped lifebuoy on each side of the stern.
+  for(const side of [-1,1]){
+    for(let i=0;i<8;i++){
+      const arc=new THREE.TorusGeometry(.19,.045,8,8,Math.PI/4)
+      arc.rotateZ(i*Math.PI/4).rotateY(side*Math.PI/2)
+      trim.add(arc,i%2?0xfff1d0:0xe34121,side*.96,.38,1.47)
+    }
+    trim.rod([side*.88,.58,1.47],[side*.96,.56,1.47],.018,brass)
+  }
+  hull.add(trim.mesh())
+}
 
 export async function buildBoat(scene,timber,uniforms){
   const {scene:parts}=await new GLTFLoader().loadAsync(asset('/models/boat.glb'))
@@ -22,6 +65,7 @@ export async function buildBoat(scene,timber,uniforms){
       scene.add(part)
     }else hull.add(part)
   }
+  trimLaunch(hull)
   const wake=new THREE.Vector4(berth.x,berth.z,0,0)
   uniforms.launch={value:wake}
   hull.position.set(berth.x,0,berth.z)

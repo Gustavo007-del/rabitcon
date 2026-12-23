@@ -1,9 +1,9 @@
 import './map.css'
-import { cabins, clamp, height, lake, mix, noise, random, smooth } from './world.js'
+import { cabins, clamp, counterWidth, gameTable, gangway, height, lake, mix, noise, random, skiff, smooth } from './world.js'
 import {launch,landing} from './zipline-path.js'
 import {dock} from './dock.js'
 import {shop} from './shop-site.js'
-import {places,distance as rangeTo} from './landmarks.js'
+import {aquaArcher,places,distance as rangeTo} from './landmarks.js'
 
 // North is -Z. Both the relief plate and the overlays use world metres.
 const radius = 310
@@ -242,6 +242,7 @@ export function createMap({trees, getPlayers, getBoat, onFace, onOpen}) {
   const el = selector => dialog.querySelector(selector)
   const canvas = el('canvas')
   const ctx = canvas.getContext('2d')
+  const crossbow=new Path2D(aquaArcher.path)
   const roster = el('.vm-roster'), go = el('.vm-go')
   const shortcuts=el('.vm-places')
   let guide
@@ -347,10 +348,10 @@ export function createMap({trees, getPlayers, getBoat, onFace, onOpen}) {
     const detail = unit() > 1.8
     ctx.drawImage(detail ? terrain.plate : terrain.overview,sx(-radius),sz(-radius),side*zoom,side*zoom)
     if (detail) terrain.paintTrees(ctx,cx,cz,side,unit())
-    const label = (text,x,z,sky=false) => {
+    const label = (text,x,z,sky=false,align='center') => {
       ctx.save()
       ctx.font = 'italic ' + clamp(side/32*zoom**.3,12,24) + 'px Georgia, serif'
-      ctx.textAlign = 'center'
+      ctx.textAlign = align
       ctx.shadowColor = sky ? '#14404e' : '#ffefc5'
       ctx.shadowBlur = 4
       ctx.strokeStyle = sky ? '#22556950' : '#fff5cf6b'
@@ -398,7 +399,39 @@ export function createMap({trees, getPlayers, getBoat, onFace, onOpen}) {
     ctx.fill()
     ctx.stroke()
     ctx.restore()
-    label('Dock',dock.x-23/unit(),dock.z-5/unit(),true)
+    label('Dock',dock.x+12/unit(),dock.z-5/unit(),true,'left')
+    ctx.save()
+    ctx.fillStyle='#046065'
+    ctx.strokeStyle='#ffde91'
+    ctx.lineWidth=1.5
+    if(unit()>2){
+      for(const x of [gameTable.x-gameTable.width/2,gameTable.x+gangway.width/2]){
+        const rect=[sx(x),sz(gameTable.z-gameTable.depth/2),counterWidth*unit(),gameTable.depth*unit()]
+        ctx.fillRect(...rect)
+        ctx.strokeRect(...rect)
+      }
+      ctx.fillStyle='#86562f'
+      ctx.fillRect(sx(gangway.x-gangway.width/2),sz(gangway.endZ),
+        gangway.width*unit(),(gangway.startZ-gangway.endZ)*unit())
+      ctx.fillStyle='#046065'
+      ctx.beginPath()
+      ctx.ellipse(sx(skiff.x),sz(skiff.z),1.3*unit(),.52*unit(),0,0,Math.PI*2)
+      ctx.fill()
+      ctx.stroke()
+    }
+    ctx.translate(sx(gameTable.x),sz(gameTable.z))
+    ctx.fillStyle=aquaArcher.color
+    ctx.beginPath()
+    ctx.arc(0,0,9,0,Math.PI*2)
+    ctx.fill()
+    ctx.stroke()
+    ctx.scale(.6,.6)
+    ctx.translate(-12,-12)
+    ctx.lineWidth=2.3
+    ctx.lineJoin=ctx.lineCap='round'
+    ctx.stroke(crossbow)
+    ctx.restore()
+    label(aquaArcher.name,gameTable.x-10/unit(),gameTable.z-9/unit(),true,'right')
     label('Alpine Lake', lake.x,lake.z+3,true)
     label('High Meadow', 6,Math.max(66,46/unit()))
     label('West Wood', -190,-31)

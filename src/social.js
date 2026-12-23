@@ -8,11 +8,12 @@ import {createVines} from './vines.js'
 import {cabinDoors} from './doors.js'
 import {createZipline} from './zipline.js'
 import {createBoat} from './boat.js'
+import {createGameCenter} from './game-center.js'
 import {createShop} from './shop.js'
 import {createMinimap} from './minimap.js'
 import {createActions} from './actions.js'
 
-export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZipline,drawBoat}) {
+export function createSocial({controls,scene,camera,renderer,rabbit,trees,gate,drawZipline,drawBoat,archerModels}) {
   const players = new Map()
   const visitors = createVisitors(scene,camera,rabbit,controls.doors)
   const send = packet => network.send(packet)
@@ -30,6 +31,7 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
   if(location.protocol==='file:')store.sync()
   const line=createZipline({controls,rabbit,players,send,draw:drawZipline})
   const boat=createBoat({controls,players,send,draw:drawBoat})
+  const gameCenter=createGameCenter(controls,rabbit,renderer,archerModels,gate,store)
   const chat = createChat({stop:controls.stop,send})
   const vines = createVines(scene,controls,players,send)
   const solo = {id:'solo',name:'Rabbit',self:true,color:'#ffdfa2'}
@@ -52,6 +54,7 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
     else if(e.code==='KeyE'){
       if(!$('zipline').hidden)line.board()
       else if(!$('boating').hidden)boat.use()
+      else if(!$('play-game').hidden)gameCenter.open()
       else if(!$('shop-open').hidden)store.use()
       else doors.use()
     }
@@ -65,6 +68,7 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
     chat.refresh(me,[...players.values()],state)
   }
   function status(state) {
+    gameCenter.end()
     store.close()
     if(state==='expired'||state==='occupied') gate.lock(state)
     else gate.waiting(state)
@@ -207,8 +211,9 @@ export function createSocial({controls,scene,camera,rabbit,trees,gate,drawZiplin
   function update(dt,time) {
     vines.update()
     doors.update()
+    gameCenter.update()
     store.update(me)
-    minimap.update(performance.now())
+    if(!controls.ride?.fishing)minimap.update(performance.now())
     move()
     visitors.update(dt,time,chat.speaking)
     actions.update(performance.now())

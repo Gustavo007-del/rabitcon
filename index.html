@@ -49,6 +49,10 @@
             <button id="boat-drive" aria-keyshortcuts="G">Drive boat<kbd>G</kbd></button>
           </div>
         </section>
+        <button class="interaction" id="play-game" aria-keyshortcuts="E" aria-haspopup="dialog" aria-controls="game-center" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 8v8l6-4z" fill="currentColor"/></svg>
+          Play
+        </button>
         <button class="interaction" id="zipline" aria-keyshortcuts="E" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 3 20 6m-9-3-1 4m-6 5 3-5h6l3 5M5 15h14v4a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM9 15v-4m6 4v-4"/></svg>
           <span>Ride zipline</span><kbd>E</kbd>
@@ -99,6 +103,76 @@
         <small id="status">Preparing the meadow</small>
         <button id="retry" hidden>Reload</button>
       </div>
+      <dialog id="archer-voyage" aria-label="Crossing the lake in the Aqua Archer skiff">
+        <div id="archer-result" role="status" hidden></div>
+      </dialog>
+      <dialog id="game-center" aria-labelledby="game-title">
+        <h2 id="game-title">Aqua Archer</h2>
+        <button id="start-game">Start Game</button>
+        <p id="archer-start-status" role="status"></p>
+        <section id="fishing" aria-label="Bowfishing" hidden>
+          <div id="catch-total" role="status">
+            <svg viewBox="0 0 32 24" aria-hidden="true"><path d="M9 12Q20 -3 30 12Q20 27 9 12L2 18V6Z"/><path d="M22 5.5Q17 12 22 18.5"/><circle cx="25" cy="11" r="1" fill="currentColor"/></svg>
+            <span class="archer-score"><span><strong id="fish-count">0</strong> caught</span><span><strong id="archer-points">0</strong> pts</span></span>
+          </div>
+          <div id="archer-clock" role="timer" aria-label="Seconds left">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="14" r="8.3"/><path d="M10 2h4m-2 0v3m6.5 3L21 5.5M12 9v5l3 2"/>
+            </svg>
+            <strong id="archer-time">60</strong>
+          </div>
+          <div id="archer-intro" hidden>
+            <div id="archer-countdown">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle cx="60" cy="60" r="55" stroke="#fff4c44a"/>
+                <circle id="archer-tick" cx="60" cy="60" r="55" pathLength="100" stroke="#ffda80" stroke-dasharray="100" transform="rotate(-90 60 60)"/>
+              </svg>
+              <strong id="archer-number" role="status"></strong>
+            </div>
+            <div id="archer-cue" hidden>
+              <svg viewBox="0 0 480 270" role="img" aria-label="Catch Fish!">
+                <defs>
+                  <linearGradient id="cue-body" x2="0" y2="1">
+                    <stop stop-color="#1fb3ab"/><stop offset=".52" stop-color="#046576"/><stop offset="1" stop-color="#02394e"/>
+                  </linearGradient>
+                  <linearGradient id="cue-fin" x2="0" y2="1">
+                    <stop stop-color="#ffdb64"/><stop offset="1" stop-color="#fa632b"/>
+                  </linearGradient>
+                </defs>
+                <g stroke="#092f42" stroke-width="9" fill="url(#cue-fin)">
+                  <path d="M156 61Q126 32 125 14Q195 10 259 56 M167 203Q150 228 124 242Q193 263 232 213"/>
+                  <path d="M116 136Q65 73 14 78Q51 135 13 200Q74 193 116 136Z"/>
+                  <path fill="url(#cue-body)" d="M80 139Q185 -4 325 52Q384 74 419 133Q396 144 378 143Q387 154 412 156Q362 231 256 232Q163 233 80 139Z"/>
+                </g>
+                <path stroke="#ffe098" stroke-width="5" d="M92 139Q191 10 322 60Q384 85 407 129M93 145Q228 282 378 181"/>
+                <path stroke="#fc9e39" stroke-width="5" d="M47 101L78 131M50 178L78 147"/>
+                <path stroke="#ffdb8b" stroke-width="5" d="M345 85Q316 133 350 189"/>
+                <circle cx="366" cy="114" r="14" fill="#ffefb8" stroke="#123541" stroke-width="4"/>
+                <circle cx="369" cy="115" r="8" fill="#092f42" stroke="none"/>
+                <circle cx="372" cy="111" r="3" fill="white" stroke="none"/>
+                <g fill="#bcffff40" stroke="#fffce2" stroke-width="4">
+                  <circle cx="436" cy="124" r="7"/><circle cx="454" cy="94" r="12"/><circle cx="436" cy="65" r="5"/>
+                </g>
+                <g text-anchor="middle" stroke="#082f40" stroke-width="9" paint-order="stroke fill">
+                  <text x="230" y="129" fill="#fff9da" textLength="192" lengthAdjust="spacingAndGlyphs">CATCH</text>
+                  <text x="235" y="197" fill="#ffcf55" textLength="171" lengthAdjust="spacingAndGlyphs" font-size="83">FISH!</text>
+                </g>
+              </svg>
+            </div>
+            <div id="archer-hint"></div>
+          </div>
+          <div id="archer-sight" aria-hidden="true"><i></i></div>
+          <div id="archer-feedback" role="status"></div>
+          <div id="archer-controls">
+            <div id="archer-aim" aria-label="Aim" role="group"><i></i><span>Aim</span></div>
+            <button id="archer-pull" aria-label="Hold to draw, release to fire" aria-keyshortcuts="Space">
+              <svg viewBox="0 0 44 44" aria-hidden="true"><path d="M5 20Q22 1 39 20L22 34ZM22 4V37M18 9L22 4L26 9M17 32L22 38L27 32"/></svg>
+              <span>Hold</span>
+            </button>
+          </div>
+        </section>
+        <button id="end-game">End Game</button>
+      </dialog>
       <dialog id="panel">
         <form method="dialog">
           <div class="heading"><h2>Settings</h2><button class="circle" aria-label="Close settings"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div>
@@ -117,6 +191,7 @@
             <dt>Valley map</dt><dd>M</dd>
             <dt>Chat and voice</dt><dd>Enter</dd>
             <dt>Cabin doors, zipline or shop</dt><dd>E</dd>
+            <dt>Play Aqua Archer</dt><dd>E</dd>
             <dt>Board or leave boat</dt><dd>E</dd>
             <dt>Drive boat · steer</dt><dd>G · WASD</dd>
             <dt>Hide controls</dt><dd>H</dd>

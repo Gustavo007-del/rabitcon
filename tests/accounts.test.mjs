@@ -87,3 +87,36 @@ test('jetpack purchase is persistent and charged only once',async t=>{
   socket.close()
   await once(socket,'close')
 })
+
+test('Aqua Archer pays a verified catch once, even when finish is retried concurrently',async t=>{
+  const {traceShot}=await import('../src/archer-round.js')
+  const auth=accounts({filename:':memory:',secure:false})
+  const server=createServer(auth.handle)
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  const base='http://127.0.0.1:'+server.address().port
+  t.after(async()=>{server.close();await auth.close()})
+  const post=(body,cookie='')=>fetch(base,{method:'POST',headers:{origin:base,'Content-Type':'application/json',cookie},body:JSON.stringify(body)})
+  assert.equal((await post({action:'archer-start'})).status,401)
+  const registered=await post({action:'register',username:'angler',name:'Angler',gender:'other',password:'test'})
+  assert.equal(registered.status,200)
+  const cookie=registered.headers.get('set-cookie').split(';')[0]
+  const {roundId}=await (await post({action:'archer-start'},cookie)).json()
+  let shot
+  for(let x=-.9;x<.9 && !shot;x+=.05)for(let y=-.75;y<.9;y+=.05){
+    const candidate={at:0,x,y,aspect:1.6,power:1}
+    if(traceShot(candidate,[]).hitIndex===2){shot=candidate;break}
+  }
+  assert.ok(shot)
+  const finish={action:'archer-finish',roundId,end:1000,shots:[shot]}
+  assert.equal((await post(finish,cookie)).status,400)
+  await new Promise(resolve=>setTimeout(resolve,5100))
+  const responses=await Promise.all([post(finish,cookie),post(finish,cookie)])
+  for(const response of responses){
+    assert.equal(response.status,200)
+    const result=await response.json()
+    assert.deepEqual([result.count,result.points,result.cash,result.player.balance],[1,60,6,506])
+  }
+  const saved=await (await fetch(base,{headers:{cookie}})).json()
+  assert.equal(saved.player.balance,506)
+})

@@ -1,3 +1,4 @@
+import {carnivalMusic} from './carnival.js'
 import * as THREE from 'three'
 import {height, floorHeight, cabinAt, cabins, insideCabin, clamp, mix, smooth, collisions, swimAmount, swimSpeed} from './world.js'
 import {heading} from './zipline-path.js'
@@ -6,7 +7,32 @@ import {takeOff,advanceFlight} from './flight.js'
 import {dock,onDock} from './dock.js'
 
 export const $=id=>document.getElementById(id)
+export function bindStick(joy,stick){
+  let pointer=null
+  function update(e){
+    const bounds=joy.getBoundingClientRect()
+    const radius=bounds.width*.36
+    stick.set((e.clientX-bounds.left-bounds.width/2)/radius,(e.clientY-bounds.top-bounds.height/2)/radius).clampLength(0,1)
+    joy.firstElementChild.style.transform='translate('+stick.x*radius*.84+'px,'+stick.y*radius*.84+'px)'
+  }
+  function reset(){
+    if(pointer!==null && joy.hasPointerCapture(pointer))joy.releasePointerCapture(pointer)
+    pointer=null
+    stick.set(0,0)
+    joy.firstElementChild.style.transform=''
+  }
+  joy.onpointerdown=e=>{
+    if(pointer!==null || e.button!==0)return
+    pointer=e.pointerId
+    joy.setPointerCapture(pointer)
+    update(e)
+  }
+  joy.onpointermove=e=>{if(e.pointerId===pointer)update(e)}
+  joy.onlostpointercapture=e=>{if(e.pointerId===pointer)reset()}
+  return reset
+}
 function soundscape() {
+  let music
   let muted=false
   try{muted=localStorage.getItem('rabitcon-muted')==='true'}catch{}
   let ctx, volume,enabled=!muted,lastStep=0,rocket,thrust=false,splash,lastSplash=0
@@ -49,6 +75,7 @@ function soundscape() {
     volume=ctx.createGain()
     volume.gain.value=.65
     volume.connect(ctx.destination)
+    music=carnivalMusic(ctx,volume)
     const waves=ctx.createBuffer(2,ctx.sampleRate*5,ctx.sampleRate)
     for(let ch=0;ch<2;ch++) {
       const data=waves.getChannelData(ch)
@@ -94,6 +121,8 @@ function soundscape() {
     button.title=button.ariaLabel=enabled?'Mute world sounds':'Enable world sounds'
   }
   return {jump:()=>tone(365,.19,.095,'triangle',165),land:()=>tone(95,.11,.055,'triangle',48),
+    carnival(level){if(enabled)music?.(level)},
+    countdown(go){tone(go?880:440,go?.26:.105,.062,'sine',go?1320:440)},
     latch(){tone(1140,.055,.034,'sine',590);tone(275,.095,.055,'triangle',91)},
     step:()=>{const now=performance.now();if(now-lastStep>260){lastStep=now;tone(120,.055,.016,'triangle',72)}},
     paddle(speed,entry){
@@ -193,6 +222,7 @@ export function play(camera,rabbit,trees,onQuality) {
     $('fullscreen').ariaLabel=document.fullscreenElement?'Exit fullscreen':'Enter fullscreen'
   }
   const sounds=soundscape()
+  controls.sounds=sounds
   let touchBoost=false
   function hop(){
     if(!controls.rooted&&!controls.ride&&!air&&swim<.25){vertical=5.32;sounds.jump()}
@@ -260,7 +290,7 @@ export function play(camera,rabbit,trees,onQuality) {
     zoom=clamp(zoom*Math.exp(clamp(e.deltaY,-120,120)*.00165),1.8,9)
     $('zoom').value=zoom
   }
-  const joy=$('joystick'), held=new Set()
+  const stopStick=bindStick($('joystick'),stick)
   function stop(){
     keys.clear()
     touchBoost=false
@@ -270,22 +300,11 @@ export function play(camera,rabbit,trees,onQuality) {
     sounds.boost(false)
     if(drag && el.hasPointerCapture(drag.pointerId))el.releasePointerCapture(drag.pointerId)
     drag=null
-    for(const id of held)if(joy.hasPointerCapture(id))joy.releasePointerCapture(id)
-    held.clear()
     stopStick()
     vel.set(0,0)
     speed=0
     controls.onStop?.()
   }
-  function updateStick(e){
-    const bounds=joy.getBoundingClientRect()
-    stick.set((e.clientX-bounds.left-bounds.width/2)/38,(e.clientY-bounds.top-bounds.height/2)/38).clampLength(0,1)
-    joy.firstElementChild.style.transform='translate('+stick.x*32+'px,'+stick.y*32+'px)'
-  }
-  function stopStick(){stick.set(0,0);joy.firstElementChild.style.transform=''}
-  joy.onpointerdown=e=>{held.add(e.pointerId);joy.setPointerCapture(e.pointerId);updateStick(e)}
-  joy.onpointermove=e=>{if(joy.hasPointerCapture(e.pointerId))updateStick(e)}
-  joy.onlostpointercapture=e=>{held.delete(e.pointerId);stopStick()}
   const down=(a,b)=>Number(keys.has(a)||keys.has(b))
   function axes(){
     input.set(down('KeyD','ArrowRight')-down('KeyA','ArrowLeft'),down('KeyS','ArrowDown')-down('KeyW','ArrowUp'))
@@ -377,6 +396,7 @@ export function play(camera,rabbit,trees,onQuality) {
   }
   function update(dt,time){
     const trip=controls.ride
+    if(trip?.animate)return trip.animate(dt,time,camera)
     if(trip){
       air=vertical=speed=swim=0
       boosting=primed=finishTap=false

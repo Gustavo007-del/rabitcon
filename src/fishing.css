@@ -1,0 +1,138 @@
+#game-center.playing {
+  padding:0;
+  background:transparent;
+  backdrop-filter:none;
+  overflow:hidden;
+  box-shadow:none;
+  touch-action:none;
+  -webkit-touch-callout:none;
+  --edge:max(18px,3.2vmin);
+  --hud-top:max(var(--edge),env(safe-area-inset-top));
+  --timer-width:94px;
+  --control:clamp(84px,13vmin,118px);
+  --bottom:max(28px,env(safe-area-inset-bottom),5vmin);
+  --glass:inset 0 0 0 1px #fff3d473,0 4px 18px #00283936;
+}
+.playing #game-title,.playing #start-game,.playing #archer-feedback:empty{display:none}
+#app:has(#game-center.playing) #veil{visibility:hidden}
+#fishing{position:absolute;inset:0;cursor:crosshair;touch-action:none;--draw:0%;--power-color:#ffcf70}
+#catch-total,#game-center.playing #end-game,#archer-clock,#archer-feedback,#archer-result{
+  position:absolute;top:var(--hud-top);margin:0;
+  display:flex;align-items:center;gap:7px;width:auto;height:44px;
+  padding:0 18px;border:0;border-radius:30px;font-size:15px;font-weight:500;
+  color:#fff9e9;box-shadow:var(--glass);background:#072b37a8;backdrop-filter:blur(12px);
+}
+#game-center.playing #end-game{left:calc(50% + var(--timer-width)/2 + 10px);white-space:nowrap}
+#game-center.playing #end-game:hover{background:#123a42ee}
+#catch-total{right:calc(50% + var(--timer-width)/2 + 10px);pointer-events:none}
+#catch-total svg{width:29px;color:#ffe099}
+#fish-count{font-size:21px;font-variant-numeric:tabular-nums}
+#archer-clock,#catch-total{z-index:1}
+#archer-clock{
+  left:50%;transform:translateX(-50%);width:var(--timer-width);justify-content:center;
+  font-size:25px;font-variant-numeric:tabular-nums;color:#ffebbd;background:#072933df;
+  pointer-events:none;border:1px solid #ffe29d9c;padding:0;
+}
+#archer-clock.urgent{
+  color:#fff;background:#bb2529;border-color:#ffc8aa;
+  box-shadow:0 0 0 3px #fa3b3544,0 4px 18px #7d061a61;
+}
+#archer-clock.urgent svg{animation:archer-alert 1s ease-out infinite}
+@keyframes archer-alert{0%{transform:scale(1.23)}35%,100%{transform:scale(1)}}
+#archer-feedback,#archer-result{
+  left:50%;transform:translateX(-50%);pointer-events:none;white-space:nowrap;
+  background:#082e3bcc;color:#ffe4a6;font-weight:600;
+}
+#archer-feedback{top:calc(var(--hud-top) + 54px);height:34px;font-size:14px}
+#archer-feedback.below{top:65%}
+#archer-voyage[open]{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;outline:none}
+#archer-result{
+  top:max(4vh,20px,env(safe-area-inset-top));border:1px solid #ffe4a677;
+  animation:archer-result .3s ease both;
+}
+@keyframes archer-result{from{opacity:0;translate:0 -10px}to{opacity:1;translate:0}}
+#archer-intro{
+  position:absolute;inset:0;display:grid;place-items:center;
+  background:radial-gradient(ellipse,#022c3977,#01192844);pointer-events:none;
+}
+#archer-countdown{
+  display:grid;place-items:center;width:clamp(100px,23vmin,162px);aspect-ratio:1;
+  border-radius:50%;background:#042635bf;box-shadow:0 6px 26px #05222d61;
+}
+#archer-countdown svg,#archer-number{grid-area:1/1}
+#archer-countdown svg{width:100%;stroke-width:4}
+#archer-number{font:900 clamp(59px,14vmin,98px)/1 'Arial Black',Arial,sans-serif;color:#fff4d4;text-shadow:0 4px 0 #054155}
+#archer-cue{width:min(80vw,67vh,420px);animation:archer-swim 1s ease both}
+#archer-cue svg{width:100%;font:900 italic 62px 'Arial Black',Arial,sans-serif;filter:drop-shadow(0 6px 4px #021d3199)}
+@keyframes archer-swim{
+  0%{transform:translateX(-40%) rotate(-12deg) scale(.55);opacity:0}
+  18%,75%{transform:rotate(-6deg);opacity:1}
+  100%{transform:translateX(38%) rotate(-10deg) scale(.85);opacity:0}
+}
+#archer-hint{
+  position:absolute;top:calc(50% + min(20vh,26vw,132px));text-align:center;
+  background:#052e3cce;color:#fff5db;border-radius:24px;padding:10px 16px;font-weight:600;
+}
+#fishing.starting #archer-sight,#fishing.starting #archer-controls{visibility:hidden}
+@media(prefers-reduced-motion:reduce){
+  #archer-clock.urgent svg,#archer-cue{animation:none}
+}
+#archer-sight {
+  position:absolute;transform:translate(-50%,-50%);width:36px;height:36px;
+  border:2px solid currentColor;border-radius:50%;color:#fffde8;
+  filter:drop-shadow(0 1px 2px #001c2bbb);pointer-events:none;
+}
+#archer-sight i,#archer-sight::after,#archer-sight::before{
+  content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:5px;height:5px;border-radius:50%;background:currentColor;
+}
+#archer-sight i::after{
+  content:"";position:absolute;inset:-27px;border-radius:50%;
+  background:conic-gradient(var(--power-color) var(--draw),transparent 0);
+  mask:radial-gradient(closest-side,transparent 87%,#000 90%);
+}
+#archer-sight::before{width:2px;height:10px;box-shadow:0 18px,0 -18px;background:none}
+#archer-sight::after{width:10px;height:2px;box-shadow:18px 0,-18px 0;background:none}
+#archer-aim,#game-center #archer-pull{
+  position:absolute;bottom:var(--bottom);width:var(--control);height:var(--control);
+  padding:0;margin:0;display:grid;place-items:center;box-shadow:var(--glass);
+  background:#092b3e60;backdrop-filter:blur(8px);border:0;border-radius:50%;
+  font-size:14px;font-weight:600;touch-action:none;cursor:pointer;
+}
+#archer-aim{left:max(var(--edge),env(safe-area-inset-left))}
+#archer-aim i{width:42%;height:42%;border-radius:50%;background:#fff9e8b3;box-shadow:0 2px 9px #041e3338}
+#archer-aim span{position:absolute;bottom:7%;text-shadow:0 1px 4px #002735}
+#game-center #archer-pull{
+  right:max(var(--edge),env(safe-area-inset-right));align-content:center;
+  background:#123339ab;color:#ffe6ab;transform:none;
+}
+#archer-pull svg{width:43%;stroke-width:2.4}
+#archer-pull::before {
+  position:absolute;content:"";inset:3px;border-radius:50%;
+  background:conic-gradient(var(--power-color) var(--draw),#fff7dc55 0);
+  mask:radial-gradient(closest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));
+}
+#game-center #archer-pull:active{background:#0c434df0}
+#archer-controls{transition:opacity .16s}
+#fishing.shooting #archer-controls{opacity:0;pointer-events:none}
+#fishing.shooting #archer-sight{display:none}
+@media(max-width:450px){
+  #game-center.playing{--timer-width:72px}
+  #catch-total,#game-center.playing #end-game{font-size:13px;width:95px;justify-content:center;gap:4px;padding:0 7px}
+  #catch-total svg{width:22px}
+  #fish-count{font-size:18px}
+  #archer-clock{font-size:22px;gap:4px}
+  #archer-hint{font-size:13px;padding:9px 10px}
+}
+@media(max-height:450px){
+  #game-center.playing{--bottom:max(14px,env(safe-area-inset-bottom));--edge:12px}
+  #catch-total,#game-center.playing #end-game,#archer-clock{height:38px}
+  #archer-feedback{top:calc(var(--hud-top) + 43px);height:29px;font-size:13px}
+}
+
+#archer-start-status:empty,.playing #archer-start-status{display:none}
+#archer-start-status{color:#ffe8ac;margin:12px 0 0;font-size:14px}
+.archer-score{display:grid;gap:1px;text-align:left;line-height:1.08;white-space:nowrap}
+.archer-score > span:last-child{font-size:11px;color:#ffe29d}
+#catch-total #fish-count{font-size:inherit}
+#archer-result{white-space:normal;width:max-content;max-width:calc(100% - 30px);height:auto;min-height:44px;text-align:center;justify-content:center;padding:8px 14px}

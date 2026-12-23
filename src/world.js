@@ -35,6 +35,21 @@ export const cabins = [
 ]
 export const lightDir = new THREE.Vector3(-.84,.33,-.54).normalize()
 export const lake = {x:27,z:-150,rx:123,rz:69}
+export const gameTable = {x:-56,z:-96,width:4,depth:1}
+export const skiff = {x:gameTable.x,z:gameTable.z-4.5}
+export const gangway = {x:gameTable.x,startZ:gameTable.z+gameTable.depth/2,endZ:skiff.z+.65,width:1.36,y:.41}
+export const counterWidth = (gameTable.width-gangway.width)/2
+export function onGangway(x,z,margin=0) {
+  return z<=gangway.startZ+margin && z>=gangway.endZ-margin && Math.abs(x-gangway.x)<=gangway.width/2+margin
+}
+export function nearGameTable(x,z) {
+  return Math.hypot(x-gameTable.x,z-gameTable.z)<=3
+}
+function atTable(x,z,margin) {
+  const dx=Math.abs(x-gameTable.x)
+  return dx>gangway.width/2-margin && dx<gameTable.width/2+margin &&
+    Math.abs(z-gameTable.z)<gameTable.depth/2+margin
+}
 export const swimFloor=-.235, swimSpeed=3.8
 export function swimAmount(floor,air=0){
   return smooth(.015,swimFloor,floor+air)
@@ -163,6 +178,7 @@ export function cabinAt(x,z){
 }
 export function floorHeight(x,z){
   if(onDock(x,z))return dock.y
+  if(onGangway(x,z))return gangway.y
   const step=shopStep(x,z)
   if(step!==undefined)return step
   const h=cabins[cabinAt(x,z)]
@@ -207,12 +223,16 @@ export function collisions(trees) {
     return false
   }
   function canMove(x,z,doors) {
+    if(onGangway(x,z)){
+      // Leave room for the rabbit between the ropes and stop at the last plank.
+      return Math.abs(x-gangway.x)<=gangway.width/2-.28 && z>=gangway.endZ+.16
+    }
     return Math.abs(x)<282 && Math.abs(z)<282 &&
-      !insideCabin(x,z,.23,doors) && !hitsTree(x,z) && !stationBarrier(x,z) && !dockBarrier(x,z) && !shopWall(x,z)
+      !insideCabin(x,z,.23,doors) && !hitsTree(x,z) && !stationBarrier(x,z) && !dockBarrier(x,z) && !shopWall(x,z) && !atTable(x,z,.23)
   }
   // Spawning, safe exits and land-only abilities still need dry ground.
   function clear(x,z,doors) {
-    return (height(x,z)>.044 || onDock(x,z)) && canMove(x,z,doors)
+    return (height(x,z)>.044 || onDock(x,z) || onGangway(x,z)) && canMove(x,z,doors)
   }
   return {hitsTree,clear,canMove}
 }

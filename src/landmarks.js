@@ -1,4 +1,4 @@
-import {cabins} from './world.js'
+import {cabins,gameTable} from './world.js'
 import {shop} from './shop-site.js'
 import {dock} from './dock.js'
 import {launch} from './zipline-path.js'
@@ -6,12 +6,17 @@ import {launch} from './zipline-path.js'
 // The two maps share the same symbols and world-space destinations.
 const huts=cabins.map(([x,z])=>({x,z}))
 export const distance=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z)
+export const aquaArcher={
+  name:'Aqua Archer',color:'#075b60',point:gameTable,
+  path:'M3 10Q12 2 21 10L12 15ZM12 21V3M9.5 5.5L12 3L14.5 5.5M9.5 21H14.5'
+}
 export const landmarks=[
   {name:'Shop',color:'#225143',path:'M4 9H20L21 21H3ZM8 11V7A4 4 0 0 1 16 7V11',point:shop},
   {name:'Cabin',color:'#823f29',path:'M2 11L12 3L22 11M5 10V21H19V10M10 21V15H14V21'},
   {name:'Dock',color:'#22556b',path:'M3 5H21V11H3ZM6 11V16M18 11V16M2 19Q4 17 7 19T12 19T17 19T22 19',point:dock},
   {name:'Boat',color:'#244570',path:'M3 12L12 9L21 12L18 18H6ZM7 10V5H17V10M12 9V18M2 21Q4 19 7 21T12 21T17 21T22 21'},
-  {name:'Zipline',color:'#514065',path:'M2 3L22 9M11 6L10 10M7 10H13L17 19H3ZM3 19V21H17V19',point:launch}
+  {name:'Zipline',color:'#514065',path:'M2 3L22 9M11 6L10 10M7 10H13L17 19H3ZM3 19V21H17V19',point:launch},
+  aquaArcher
 ]
 
 export function places(me,boat){

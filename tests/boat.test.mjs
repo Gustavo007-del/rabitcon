@@ -1,15 +1,81 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {Group,PerspectiveCamera} from 'three'
 import {prepareTerrain,walkable,canMove} from '../server/terrain.mjs'
 import {castVine} from '../server/vines.mjs'
-import {floorHeight,height,swimFloor,swimAmount} from '../src/world.js'
+import {floorHeight,gameTable,gangway,height,lake,nearGameTable,skiff,swimFloor,swimAmount} from '../src/world.js'
 import {takeOff,advanceFlight} from '../src/flight.js'
+import {boardingRoute,createVoyage} from '../src/archer-voyage.js'
 import {dock,berth,dockExit,onDock} from '../src/dock.js'
 import {advance,afloat,moored,boatCommand,abandonBoat,safeExit,overHull,canBoardBoat} from '../src/boat-motion.js'
 
 prepareTerrain()
 const actor=id=>({id,...dockExit()})
 const command=(b,id,action,now=1000,params={})=>boatCommand(b,actor(id),{action,...params},now,walkable)
+test('Aqua Archer has a dry approach and the lake launch clears its moored skiff',()=>{
+  assert.ok(walkable(gameTable.x,gameTable.z+2))
+  assert.equal(gangway.x,gameTable.x)
+  assert.equal(skiff.x,gangway.x)
+  for(const side of [-1,1]){
+    assert.ok(!walkable(gameTable.x+side*gameTable.width/3,gameTable.z))
+  }
+  for(let z=gameTable.z+2;z>=gameTable.z;z-=.05)assert.ok(walkable(gameTable.x,z))
+  assert.ok(height(skiff.x,skiff.z)<-.3)
+  assert.ok(!afloat(skiff.x,skiff.z-1,Math.PI/2))
+  assert.ok(afloat(skiff.x,skiff.z-2,Math.PI/2))
+})
+
+test('the gangway leads to the skiff and stops rabbits at the ropes and water',()=>{
+  const {x,startZ,endZ,width,y}=gangway
+  assert.ok(walkable(x,startZ+.1))
+  assert.ok(Math.abs(floorHeight(x,startZ+.1)-y)<.15)
+  for(let z=startZ;z>endZ+.16;z-=.05){
+    assert.ok(walkable(x,z))
+    assert.equal(floorHeight(x,z),y)
+    assert.ok(!walkable(x+width/2-.05,z))
+    assert.ok(!walkable(x-width/2+.05,z))
+  }
+  assert.ok(!walkable(x,endZ-.1))
+  assert.ok(Math.abs(endZ-skiff.z)<.8)
+})
+
+test('Aqua Archer boarding paths clear the counters from both sides and the gangway',()=>{
+  for(let i=-12;i<=12;i++)for(let j=-12;j<=12;j++){
+    const x=gameTable.x+i/4,z=gameTable.z+j/4
+    if(!nearGameTable(x,z)||!walkable(x,z))continue
+    const path=boardingRoute({x,z})
+    for(const p of path.getSpacedPoints(80))assert.ok(walkable(p.x,p.y))
+    assert.equal(path.getPoint(1).x,gangway.x)
+  }
+})
+
+test('the rabbit jumps aboard, stays on the seat and opens the menu once at lake center',()=>{
+  const origin=Object.freeze({x:gameTable.x+1.4,z:gameTable.z+1.7,yaw:.6})
+  const camera=new PerspectiveCamera(60,.55,.05,3000)
+  let jumped=false,arrivals=0
+  const rabbit={root:new Group(),update(dt,time,speed,air){if(air>.5)jumped=true}}
+  const ride=createVoyage(origin,rabbit,()=>{
+    assert.equal(ride.skiff.x,lake.x)
+    assert.equal(ride.skiff.z,lake.z)
+    assert.equal(ride.skiff.speed,0)
+    arrivals++
+  })
+  for(let i=0;i<420;i++){
+    ride.animate(1/30,i/30,camera)
+    const boat=ride.skiff
+    const p=rabbit.root.position
+    if(boat.speed>0){
+      assert.ok(jumped)
+      assert.equal(arrivals,0)
+      assert.ok(height(boat.x,boat.z)<-.3)
+      assert.ok(Math.abs(p.distanceTo(boat)-.405)<.001)
+    }
+    const screen=p.clone().project(camera)
+    assert.ok(Math.abs(screen.x)<.85 && Math.abs(screen.y)<.85 && screen.z<1)
+  }
+  assert.equal(arrivals,1)
+})
+
 test('rabbits can swim bank to bank, board a boat and launch while vines require land',()=>{
   let wading=false,swimming=false
   for(let z=-78;z>=-218;z-=.1){
