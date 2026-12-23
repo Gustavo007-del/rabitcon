@@ -121,9 +121,18 @@ function soundscape() {
     button.title=button.ariaLabel=enabled?'Mute world sounds':'Enable world sounds'
   }
   return {jump:()=>tone(365,.19,.095,'triangle',165),land:()=>tone(95,.11,.055,'triangle',48),
+    pickup(thorns){
+      if(thorns)return tone(210,.22,.052,'triangle',75)
+      tone(696,.19,.034,'sine',880)
+      tone(1044,.31,.022,'sine',1320)
+    },
     carnival(level){if(enabled)music?.(level)},
     countdown(go){tone(go?880:440,go?.26:.105,.062,'sine',go?1320:440)},
     latch(){tone(1140,.055,.034,'sine',590);tone(275,.095,.055,'triangle',91)},
+    servo(closing){
+      tone(closing?295:780,.145,.024,'triangle',closing?825:246)
+      tone(closing?970:570,.046,.019,'sine',385)
+    },
     step:()=>{const now=performance.now();if(now-lastStep>260){lastStep=now;tone(120,.055,.016,'triangle',72)}},
     paddle(speed,entry){
       if(!enabled||!splash||ctx.state!=='running')return
@@ -201,6 +210,30 @@ export function play(camera,rabbit,trees,onQuality) {
     }
   }
   $('settings').onclick=toggle
+  const quick=$('quick-settings'),menu=$('quick-menu')
+  function showMenu(open){
+    menu.hidden=!open
+    quick.setAttribute('aria-expanded',String(open))
+    if(open)stop()
+  }
+  quick.onclick=()=>showMenu(menu.hidden)
+  menu.addEventListener('click',e=>{
+    if(e.target.closest('button')?.id!=='audio')showMenu(false)
+  })
+  function dismiss(e){
+    if(!menu.hidden&&!menu.contains(e.target)&&!quick.contains(e.target))showMenu(false)
+  }
+  document.addEventListener('pointerdown',dismiss,true)
+  document.addEventListener('focusin',dismiss)
+  window.addEventListener('keydown',e=>{
+    if(menu.hidden)return
+    if(e.code==='Escape'){
+      showMenu(false)
+      quick.focus()
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }else if(!['Tab','Enter','Space','ShiftLeft','ShiftRight'].includes(e.code))showMenu(false)
+  },true)
   panel.addEventListener('click',ev=>{if(ev.target===panel)panel.close()})
   $('reset').onclick=reset
   $('quality').onchange=()=>onQuality($('quality').value)
@@ -316,9 +349,14 @@ export function play(camera,rabbit,trees,onQuality) {
     const p=hero.position,ox=p.x,oz=p.z
     if(flight?.limited||!controls.jetpack||controls.rooted||
        (primed&&!flight&&cabinAt(ox,oz)>=0))primed=finishTap=false
-    const wasLocked=deploy===1
-    deploy=clamp(deploy+dt*(primed||finishTap ? (flight?6:2.85) : -4.6))
-    if(!wasLocked&&deploy===1){
+    const before=deploy
+    // Let the harness, lenses and fins settle in sequence. A quick tap
+    // still hops immediately, and a repeat boost needs less wind-up.
+    const duration=flight ? .22 : finishTap ? .34 : .64
+    deploy=clamp(deploy+dt*(primed||finishTap ? 1/duration : -1/.46))
+    if(before<.29&&deploy>=.29)sounds.servo(true)
+    if(before>.82&&deploy<=.82)sounds.servo(false)
+    if(before<1&&deploy===1){
       finishTap=false
       sounds.latch()
     }

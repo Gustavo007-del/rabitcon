@@ -1,0 +1,118 @@
+#hud header{z-index:4}
+#vitals,#quick-menu,#find-notice{
+  background:linear-gradient(120deg,#253d37bd,#192c2dcd);
+  border:1px solid #fff4d455;box-shadow:inset 0 1px #fff1,0 4px 18px #0b181b23;
+  backdrop-filter:blur(13px)
+}
+#vitals,#health,#bag .heading,.bag-wallet,.bag-info,.bag-actions,.bag-actions button{
+  display:flex;align-items:center
+}
+#vitals{height:44px;border-radius:25px;padding-left:13px}
+#health{gap:9px;padding-right:13px;position:relative}
+#health svg{width:22px;filter:drop-shadow(0 2px 4px #ff4a6847)}
+#health span{width:clamp(78px,8vw,124px);height:8px;background:#0e201fa6;border-radius:8px;overflow:hidden;box-shadow:0 1px #ffffff29,inset 0 1px 2px #0003}
+#health i{
+  display:block;width:100%;height:100%;background:linear-gradient(95deg,#71d9a5,#d6f2a0);
+  mask:repeating-linear-gradient(to right,black 0 calc(20% - 1.5px),transparent calc(20% - 1.5px) 20%);
+  clip-path:inset(0 calc(100% - var(--hp,100%)) 0 0);transition:clip-path .38s ease
+}
+#health.low i{background:linear-gradient(95deg,#f45d6b,#ffc780)}
+#health strong{font:650 13px/1 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;min-width:23px;text-align:center}
+#open-bag{width:47px;height:100%;display:grid;place-items:center;position:relative;border-radius:0 24px 24px 0}
+#open-bag:before{content:"";height:51%;width:1px;background:#fff4;position:absolute;left:0}
+#open-bag:hover,#quick-settings[aria-expanded=true]{background:#fff2}
+#open-bag i{position:absolute;right:9px;top:7px;background:#ffda83;width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 2px #324337}
+#quick-menu{position:absolute;right:0;top:calc(100% + 10px);border-radius:18px;padding:6px;background:#172c28ed;pointer-events:auto}
+#quick-menu button{display:flex;width:100%;align-items:center;padding:0 12px;gap:11px;border-radius:12px;height:44px;font-size:14px;white-space:nowrap}
+#quick-menu button:hover{background:#fff2}
+#quick-menu kbd,#audio span{margin-left:auto;color:#ffe1a4;font-size:12px}
+#quick-menu svg{width:18px;color:#ffedc7}
+#find-notice{
+  position:absolute;top:16%;left:50%;transform:translateX(-50%);padding:9px 16px;
+  color:#fff9eb;border-radius:24px;font-size:14px;font-weight:600;white-space:nowrap;
+  display:flex;align-items:center;gap:9px;text-shadow:0 1px 2px #1227
+}
+#find-notice:before{content:"";width:9px;height:9px;background:var(--accent);transform:rotate(45deg);box-shadow:0 0 11px var(--accent)}
+#bag{
+  width:min(526px,94vw);background:radial-gradient(ellipse at 0 0,#5c76605c,transparent 68%),#132624eb;
+  border-color:#ffe4ae52;box-shadow:inset 0 1px #fff1,0 24px 70px #0f1b1961;
+  overflow:auto;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#ffebbb66 transparent
+}
+#bag .heading{margin-bottom:13px}
+#bag h2{font-size:33px}
+.bag-wallet{margin-left:auto;gap:6px;font-size:14px;padding:5px 11px 5px 7px;border-radius:20px;background:#0d211f61;box-shadow:inset 0 0 0 1px #ffebc030;color:#ffe5ae}
+.bag-wallet svg{width:21px;stroke:none}
+.bag-info{gap:8px;justify-content:space-between;margin-bottom:14px;color:#e7f3e5c7;font-size:13px}
+.bag-info strong{font-size:12px;color:#c6f2b7;white-space:nowrap}
+#bag-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.bag-item{
+  padding:14px;display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:11px 7px;
+  border-radius:17px;border:1px solid #ffffff26;
+  background:radial-gradient(circle at 15% 27%,color-mix(in srgb,var(--accent) 17%,transparent),transparent 53%),#e8f2db09
+}
+.bag-art svg,.bag-art img{display:block;stroke:none;width:100%;filter:drop-shadow(0 3px 5px #0a151b45)}
+.bag-item strong{color:var(--accent);font-weight:600;font-size:13px}
+.bag-copy b,.bag-copy small{display:block}
+.bag-copy b{font-size:14px;font-weight:600}
+.bag-copy small{font-size:12px;color:#e7f3dfb8;margin-top:4px}
+.bag-actions{grid-column:1/-1;gap:6px}
+.bag-actions button{
+  font:600 12px/1 "Segoe UI",sans-serif;justify-content:center;
+  min-height:33px;border-radius:18px;gap:5px;white-space:nowrap
+}
+.bag-actions button:disabled{cursor:default;opacity:.58}
+.bag-actions .track{background:#ffffff14;box-shadow:inset 0 0 0 1px #fff2;flex:1;padding:0 5px}
+.bag-actions .track[aria-pressed=true]{background:#f9d29828;color:#ffe3aa}
+.bag-actions .track:not(:disabled):hover{background:#ffffff24}
+.bag-actions .track svg{width:15px;color:#ffe0a0}
+.bag-actions .use{padding:0 14px;color:#263630;background:#ffe2a6}
+.bag-actions .use:not(:disabled):hover{background:#fff0c2}
+.bag-item.jetpack{grid-column:1/-1;grid-template-columns:68px 1fr auto auto;padding-block:11px}
+.jetpack .bag-actions{grid-column:auto;min-width:0}
+.jetpack .track{padding-inline:16px}
+#bag-note{font-size:12px;color:#f3dcb5;text-align:center;line-height:1.5;margin-top:16px}
+@media(prefers-reduced-motion:no-preference){
+  #quick-menu:not([hidden]),#bag[open]{animation:open-bag .18s ease-out}
+  @keyframes open-bag{from{opacity:0;translate:0 -4px}}
+}
+@media(max-width:720px),(pointer:coarse){
+  #vitals{height:38px;padding-left:9px}
+  #health{gap:6px;padding-right:8px}
+  #health svg,#open-bag svg{width:19px}
+  #health span{width:clamp(47px,14vw,78px);height:7px}
+  #health strong{font-size:12px;min-width:20px}
+  #open-bag{width:38px}
+  #open-bag i{right:6px;top:5px}
+  #find-notice{top:29%;font-size:12px;padding:8px 12px}
+  #minimap span:not(:empty){max-width:148px;white-space:normal;width:max-content;left:-8px;transform:none}
+}
+@media(max-width:510px){
+  #bag{padding:17px 14px}
+  #bag h2{font-size:28px}
+  .bag-info,.bag-info strong{font-size:11.5px}
+  #bag-items{gap:8px}
+  .bag-item{padding:10px;grid-template-columns:1fr auto;gap:7px}
+  .bag-item:not(.jetpack){grid-template-rows:48px auto 1fr}
+  .bag-item:not(.jetpack) .bag-actions{align-self:end}
+  .bag-art{width:48px}
+  .bag-copy{grid-column:1/-1;grid-row:2}
+  .bag-item strong{grid-column:2;grid-row:1}
+  .bag-actions{flex-wrap:wrap}
+  .bag-actions .use{flex:auto}
+  .bag-actions button{min-height:35px}
+  .bag-item.jetpack{grid-template-columns:54px 1fr auto;gap:5px}
+  .jetpack .bag-art{width:54px}
+  .jetpack .bag-copy{grid-column:2;grid-row:1}
+  .jetpack strong,.jetpack .bag-actions{grid-column:3;grid-row:1}
+  .jetpack .track{padding-inline:9px}
+  .bag-copy small{font-size:11px}
+  #bag-note{margin-top:12px;font-size:11.5px;text-wrap:balance}
+}
+@media(max-width:365px){
+  #health strong{display:none}
+  #health span{width:41px}
+  .brand{font-size:21px}
+  .jetpack .track svg{display:none}
+  #bag{padding-inline:10px}
+  .bag-info{font-size:10.5px}
+}

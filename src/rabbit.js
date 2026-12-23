@@ -5,6 +5,7 @@ import { asset, floorHeight, wave } from './world.js'
 import {createSwimWake} from './lake.js'
 import {createJetFire} from './jet-fire.js'
 import {prepareMount,mountJetpack} from './jet-mount.js'
+import {fitSuit} from './flight-suit.js'
 import {cruiseSpeed} from './flight.js'
 
 const { sin, cos, PI, exp } = Math
@@ -51,14 +52,23 @@ function addFace({ Head, Nose }) {
 }
 
 let template
-let jetpackTemplate,mountParts,jetpackLoading=false
+let jetpackTemplate,mountParts,suitTemplate,jetpackLoading=false
+let packAsset
+export function jetpackModel(){
+  return packAsset??=new GLTFLoader().loadAsync(asset('/models/jetpack.glb'))
+    .then(gltf=>gltf.scene).catch(error=>{packAsset=null;throw error})
+}
 function loadJetpack(){
   if(jetpackLoading)return
   jetpackLoading=true
-  new GLTFLoader().load(asset('/models/jetpack.glb'),gltf=>{
-    mountParts=prepareMount(gltf.scene)
-    jetpackTemplate=gltf.scene
-  },undefined,()=>{jetpackLoading=false})
+  const loader=new GLTFLoader()
+  loader.load(asset('/models/flight-suit.glb'),gltf=>{
+    suitTemplate=gltf.scene
+  },undefined,()=>console.warn('Flight accessories unavailable. Using the jetpack alone.'))
+  jetpackModel().then(model=>{
+    mountParts=prepareMount(model)
+    jetpackTemplate=model
+  }).catch(()=>{jetpackLoading=false})
 }
 export async function createRabbit() {
   const { scene } = await new GLTFLoader().loadAsync(asset('/models/rabbit.glb'))
@@ -91,14 +101,15 @@ export function createPeerRabbit() {
   const body=new THREE.Group()
   root.add(body)
   body.add(scene)
-  let pack,flames,mount,unlocked=false,power=0,cruise=0,bank=0,lastYaw=0
+  let pack,flames,mount,suit,unlocked=false,power=0,cruise=0,bank=0,lastYaw=0
   const rabbit={root,update,dispose,setJetpack}
   function setJetpack(owned){
     unlocked=owned
     if(!owned){
       pack?.removeFromParent()
+      suit?.dispose()
       flames?.dispose()
-      pack=flames=mount=null
+      pack=flames=mount=suit=null
       bank=cruise=power=body.rotation.z=0
     }else if(!jetpackTemplate)loadJetpack()
   }
@@ -177,7 +188,8 @@ export function createPeerRabbit() {
     if(pack){
       if(deploy&&!pack.parent)body.add(pack)
       if(!deploy&&pack.parent)pack.removeFromParent()
-      mount(deploy)
+      if(deploy&&!suit&&suitTemplate)suit=fitSuit(suitTemplate,bones,pack,scale)
+      mount(smoothstep(deploy,0,.76))
       const turn=root.rotation.y-lastYaw
       const rate=Math.atan2(sin(turn),cos(turn))/Math.max(dt,.001)
       lastYaw=root.rotation.y
@@ -187,6 +199,7 @@ export function createPeerRabbit() {
       bank=damp(bank,flying?clamp(rate*.14,-.42,.42):0,7,dt)
       body.rotation.z=bank
       pack.rotation.x=-.14*power-.72*cruise
+      suit?.pose(deploy)
       flames.update(time,air>.015?power*smoothstep(deploy,.86,1):0,cruise,bank*.82)
     }
     const fast = clamp(speed/9, 0, 1)
@@ -216,7 +229,8 @@ export function createPeerRabbit() {
       lift+=swim*(wave(p.x,p.z,waterTime)*.72+.011*sin(stroke*2)+.009*sin(time*3))
     }
     wake?.update(waterTime,swim,speed)
-    const brace=deploy>0&&deploy<1?sin(PI*smoothstep(deploy,.28,1)):0
+    const brace=deploy>0&&deploy<1?sin(PI*smoothstep(deploy,.22,1)):0
+    const nod=.075*sin(PI*smoothstep(deploy,.62,.93))
     lift-=.026*brace*(1-swim)
     if(pack)pack.position.y=.32+lift+.003*power*sin(time*28)
     const pitch = -.202*sin(2*PI*t)*run + jumpPitch*jump*(1-power)
@@ -232,7 +246,7 @@ export function createPeerRabbit() {
     Chest.scale.set(1+.012*breathe, 1+.013*breathe, 1)
     Chest.rotation.x = .047*flex - .71*pitch + .03*reach - .35*power + .36*cruise - .13*swim
     Head.rotation.set(-.053-.04*sniff+.033*breathe+.084*flex-.21*pitch, .56*look, -.13*look)
-    Head.rotation.x+=power*.1-cruise*.17-swim*.12+.095*brace
+    Head.rotation.x+=power*.1-cruise*.17-swim*.12+.095*brace+nod
     Head.rotation.z-=bank*.52
     Nose.position.y = .12 + sniff*.009*sin(26*time)
     Nose.scale.x = 1+sniff*.098*cos(26*time)
@@ -253,7 +267,7 @@ export function createPeerRabbit() {
       tip.rotation.z = sign*.119*flick*sin(18*time)
       const fore = reach*(.485+.265*sin(t*2*PI)+.1*sign*(t-.47))
       arm.rotation.x = -fore+.118*flex+power*.62-cruise*.88
-      arm.rotation.z=sign*(power*.32+cruise*.16)
+      arm.rotation.z=sign*(power*.32+cruise*.16+.23*brace)
       paw.rotation.x = fore*.64+.11*reach
       thigh.position.z = -.113-.082*reach
       thigh.rotation.x = reach*.745-.075*flex+cruise*.28
@@ -275,6 +289,7 @@ export function createPeerRabbit() {
   update(0, 0)
   function dispose() {
     wake?.mesh.material.dispose()
+    suit?.dispose()
     flames?.dispose()
     root.removeFromParent()
     coat.skeleton.dispose()

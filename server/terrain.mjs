@@ -1,6 +1,7 @@
 import { buildWorld, cabins, collisions, forest, generateTrees, height, shore, floorHeight } from '../src/world.js'
 import {platformAt} from '../src/zipline-path.js'
 import {shop} from '../src/shop-site.js'
+import {sites} from '../src/collectibles.js'
 
 export let walkable,canMove
 let trees
@@ -24,6 +25,7 @@ function meadow(x, z) {
   if (Math.abs(height(x, z + 5) - y) > 1.5 || Math.abs(height(x, z - 5) - y) > 1.75 ||
       Math.abs(height(x + 5, z) - y) > 1.75 || Math.abs(height(x - 5, z) - y) > 1.75) return false
   if (cabins.some(([cx, cz]) => (x - cx)**2 + (z - cz)**2 < 11**2)) return false
+  if (sites.some(p => (x-p.x)**2 + (z-p.z)**2 < 3**2)) return false
   return !trees.some(t => (x - t.x)**2 + (z - t.z)**2 < 8**2)
 }
 

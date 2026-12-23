@@ -9,7 +9,7 @@ const server = createServer((req, res) => {
 })
 const databaseUrl = process.env.DATABASE_URL_UNPOOLED || process.env.POSTGRES_URL_NON_POOLING
 if (!databaseUrl) throw new Error('The meadow needs a direct PostgreSQL connection.')
-const {authenticate}=accounts({url:process.env.DATABASE_URL || databaseUrl})
-attachMeadow(server, {databaseUrl,authenticate, room:process.env.VERCEL_ENV === 'production' ? 'production' : 'preview'})
+const {authenticate,updateBag}=accounts({url:process.env.DATABASE_URL || databaseUrl})
+attachMeadow(server, {databaseUrl,authenticate,updateBag, room:process.env.VERCEL_ENV === 'production' ? 'production' : 'preview'})
 
 export default server

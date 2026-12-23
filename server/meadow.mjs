@@ -5,6 +5,7 @@ import { setVoice, signal, sameCall, voiceEvent } from './voice.mjs'
 import { sharedRoom } from './cluster.mjs'
 import { castVine, bindVine } from './vines.mjs'
 import {changeDoor,crossesWall} from './doors.mjs'
+import {inReach} from '../src/collectibles.js'
 import {board,reserve,interruptRide} from './zipline.mjs'
 import {abandonBoat,boatCommand,moored,overHull} from '../src/boat-motion.js'
 import {cabins,nearDoor,cabinAt,floorHeight,swimFloor,swimSpeed} from '../src/world.js'
@@ -65,7 +66,7 @@ function cleanText(value) {
   return text.length <= 180 && /[^\s\p{Cf}]/u.test(text) ? text : ''
 }
 
-export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessionLifetime, databaseUrl, authenticate, room='meadow' } = {}) {
+export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessionLifetime, databaseUrl, authenticate, updateBag, room='meadow' } = {}) {
   prepareTerrain()
   const wss = new WebSocketServer({
     noServer: true, perMessageDeflate: false, maxPayload: 24 * 1024, maxFragments: 128, closeTimeout: 2000
@@ -273,6 +274,8 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
     let casting=false
     const allowDoor=bucket(2,1.6)
     const allowRide=bucket(2,.5),allowEquip=bucket(2,.5)
+    const allowBag=bucket(5,2)
+    let savingBag=false
     const allowBoat=bucket(4,1.5),allowSteer=bucket(4,9)
     let steering=false
     let boarding=false
@@ -324,7 +327,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
       if(socket.readyState !== WebSocket.OPEN) return leave()
       for(const state of result.doors)if(!(doors[state.cabin]?.at>state.at))doors[state.cabin]=state
       if(result.boat.rev>boat.rev)boat=result.boat
-      reply({type:'welcome',self:player,players:roster(players,player.id),boat,doors:doors.filter(Boolean),token:result.token,resumed,rotated,now:Date.now()})
+      reply({type:'welcome',self:player,profile:identity,players:roster(players,player.id),boat,doors:doors.filter(Boolean),token:result.token,resumed,rotated,now:Date.now()})
       renew=setTimeout(()=>reply({type:'rotate'}),270000)
       renew.unref()
     }
@@ -364,7 +367,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
       peer.lastMove = performance.now()
       sessions.set(peer.token, peer)
       online.set(player.id, peer)
-      reply({ type: 'welcome', self: player, players:roster(players,player.id), boat,doors:doors.filter(Boolean), token: peer.token, resumed, now:Date.now() })
+      reply({ type: 'welcome', self: player, profile:identity, players:roster(players,player.id), boat,doors:doors.filter(Boolean), token: peer.token, resumed, now:Date.now() })
       broadcast({ type: 'join', player }, peer)
     }
 
@@ -525,6 +528,22 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
           }
           peer.lastMove = performance.now()
           changes.add(peer)
+          return
+        }
+        case 'bag': {
+          const respond=result=>reply({type:'bag',now:Date.now(),...result})
+          if(!updateBag||savingBag||!allowBag())return respond({error:'Bag busy. Try again shortly.'})
+          if(msg.action==='collect'){
+            // One movement tick of tolerance. Ignore client coordinates and rewards.
+            if(boarding||player.aboard||player.ride?.until>Date.now()||player.vine?.until>Date.now()||
+              !inReach(msg.id,player,.6))return respond({error:'Move closer to collect'})
+          }else if(msg.action!=='use'||!['heart','carrot','crystal'].includes(msg.id))return respond({error:'Unknown item'})
+          savingBag=true
+          updateBag(player.id,msg.action,msg.id).then(result=>{
+            if(peer.socket!==socket)return
+            if(result.player)identity=result.player
+            respond(result)
+          }).catch(()=>respond({error:'Could not save your bag'})).finally(()=>{savingBag=false})
           return
         }
         case 'jetpack': {
