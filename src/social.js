@@ -10,6 +10,7 @@ import {createZipline} from './zipline.js'
 import {createBoat} from './boat.js'
 import {createGameCenter} from './game-center.js'
 import {createShop} from './shop.js'
+import {createBag} from './bag.js'
 import {createMinimap} from './minimap.js'
 import {createActions} from './actions.js'
 import {sunClock} from './solar.js'
@@ -20,6 +21,7 @@ export function createSocial({controls,scene,camera,renderer,rabbit,trees,gate,d
   const visitors = createVisitors(scene,camera,rabbit,controls.doors)
   const send = packet => network.send(packet)
   const doors=cabinDoors(controls,rabbit,send)
+  let bag
   function equip(owned){
     controls.jetpack=owned
     rabbit.setJetpack(owned)
@@ -27,6 +29,7 @@ export function createSocial({controls,scene,camera,renderer,rabbit,trees,gate,d
     $('jump').ariaLabel=owned?'Tap to jump or hold to fly forward':'Jump'
   }
   const store=createShop(controls,rabbit,gate,owned=>{
+    bag?.refresh()
     if(location.protocol==='file:')equip(owned)
     else if(owned&&me&&!me.jetpack)send({type:'jetpack'})
   })
@@ -46,13 +49,16 @@ export function createSocial({controls,scene,camera,renderer,rabbit,trees,gate,d
   const mapData={trees,lamps,getBoat:boat.position,getSkiff:()=>controls.ride?.skiff||skiff,getPlayers:mapPlayers}
   const map = createMap({...mapData,onOpen:controls.stop,onFace:controls.face})
   const minimap=createMinimap({...mapData,open:map.open,destination:map.destination})
+  bag=createBag({scene,camera,rabbit,controls,gate,store,send,map})
   const actions=createActions({players,rabbit,camera,send,controls,getMe:()=>me,avatarFor:visitors.avatarFor})
   window.addEventListener('keydown',e=>{
     if (e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || !e.code) return
     if (e.code === 'KeyM' && map.dialog.open) return map.close()
+    if (e.code === 'KeyB' && bag.dialog.open) return bag.toggle()
     if (document.querySelector('dialog[open]') || e.target.matches?.('input,textarea,select')) return
     if (e.code === 'Enter' && e.target.tagName === 'BUTTON') return
     if (e.code === 'KeyM') map.open()
+    else if(e.code==='KeyB')bag.toggle()
     else if(e.code==='KeyG')boat.drive()
     else if(e.code==='KeyE'){
       if(!$('zipline').hidden)line.board()
@@ -73,6 +79,7 @@ export function createSocial({controls,scene,camera,renderer,rabbit,trees,gate,d
   function status(state) {
     gameCenter.end()
     store.close()
+    bag.connect(null)
     if(state==='expired'||state==='occupied') gate.lock(state)
     else gate.waiting(state)
     if (me) chat.event('Connection lost. Playing solo while we reconnect.')
@@ -119,6 +126,7 @@ export function createSocial({controls,scene,camera,renderer,rabbit,trees,gate,d
         sunClock.sync(packet.now)
         doors.sync(packet.doors)
         gate.enter(packet.self)
+        bag.connect(packet)
         equip(!!packet.self.jetpack)
         if (packet.rotated && me?.id === packet.self.id) return renew(packet)
         me = {...packet.self,self:true}
@@ -130,6 +138,7 @@ export function createSocial({controls,scene,camera,renderer,rabbit,trees,gate,d
         boat.sync(me,packet)
         if (packet.resumed) chat.event('Welcome back, '+me.name+'.')
         return refresh()
+      case 'bag':return bag.receive(packet)
       case 'boat':
         if(packet.id===me?.id && packet.action!=='steer'){resetting=false;lastMove=undefined}
         return boat.receive(packet)
@@ -220,6 +229,7 @@ export function createSocial({controls,scene,camera,renderer,rabbit,trees,gate,d
     store.update(me)
     if(!controls.ride?.fishing)minimap.update(performance.now())
     move()
+    bag.update(time,resetting)
     visitors.update(dt,time,chat.speaking)
     actions.update(performance.now())
   }

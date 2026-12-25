@@ -77,7 +77,6 @@ dd{text-align:right;color:#ffffffb3}
   #jump svg{width:32px}
   .mobile{line-height:1.6;color:#fffC}
 }
-@media(max-width:380px){#fullscreen{display:none}}
 #daylight{margin-top:10px;padding:8px 13px 13px;background:#ffdc9410;border:1px solid #ffe6ac30;border-radius:13px}
 #daylight strong{font-weight:500}
 #sun-time{font-variant-numeric:tabular-nums;color:#ffe3aa}

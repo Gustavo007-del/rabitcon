@@ -680,6 +680,6 @@ export function createMap({trees, lamps, getPlayers, getBoat, getSkiff, onFace, 
     pointers.delete(e.pointerId)
     down = null
   }
-  return {open,close,dialog,destination}
+  return {open,close,dialog,destination,track(point){guide=point}}
 }
 

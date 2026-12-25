@@ -2,6 +2,7 @@ import { randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } from 'no
 import { promisify } from 'node:util'
 import { Pool } from 'pg'
 import {countdownDuration, replayRound} from '../src/archer-round.js'
+import {changeBag} from '../src/collectibles.js'
 
 const derive = promisify(scrypt)
 const digest = text => createHash('sha256').update(text).digest('hex')
@@ -198,5 +199,22 @@ export function accounts({url,filename='.rabitcon.sqlite',secure=!!url}={}) {
       fail(503,'Could not reach Rabitcon. Please try again.')
     }
   }
-  return {handle,authenticate,async close(){if(pending)await (await pending).close()}}
+  // Compare all three fields so a racing shop purchase, game reward or
+  // socket handoff can't spend the same item twice or overwrite a reward.
+  async function updateBag(id,action,item){
+    for(let attempt=0;attempt<3;attempt++){
+      const row=await query('SELECT * FROM rabitcon_players WHERE id=?',id)
+      if(!row)return {error:'Account unavailable'}
+      const current=profile(row)
+      const result=changeBag(current,action,item,Date.now())
+      if(result.error)return {...result,player:current}
+      const {progression,balance,unlockedItems}=result.player
+      const saved=await query(`UPDATE rabitcon_players SET progression=?,balance=?,unlocked_items=?
+        WHERE id=? AND progression=? AND balance=? AND unlocked_items=? RETURNING *`,
+        JSON.stringify(progression),balance,JSON.stringify(unlockedItems),id,row.progression,row.balance,row.unlocked_items)
+      if(saved)return {...result,player:profile(saved)}
+    }
+    return {error:'Bag busy. Try again shortly.'}
+  }
+  return {handle,authenticate,updateBag,async close(){if(pending)await (await pending).close()}}
 }

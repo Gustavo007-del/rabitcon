@@ -152,5 +152,5 @@ export function createShop(controls,rabbit,gate,onJetpack){
     if((me || solo) && ready())open.hidden=false
     else if(!open.hidden || dialog.open)close()
   }
-  return {use,update,close,sync,awardSolo}
+  return {use,update,close,sync,awardSolo,profile,saveSolo}
 }
