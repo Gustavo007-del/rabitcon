@@ -124,18 +124,23 @@ export function lake(scene,uniforms,meadow,renderer) {
       float fresnel=pow(1.-max(.0,dot(V,N)),4.);
       float light=.84+.23*surface.y+.21*surface.x;
       vec3 base=mix(vec3(.33,.553,.474),vec3(.068,.291,.383),smoothstep(.0,4.8,depth+surface.x));
-      vec3 col=mix(base*light,env,.29+.48*fresnel);
-      col+=vec3(.66,.80,1.)*.33*(1.-V.y)*(.9+surface.y*.48);
+      vec3 spill=lamplight(wp);
+      vec3 col=base*light;
+      float reflectivity=.29+.48*fresnel;
+      col=lit(col,wp)*(1.-reflectivity)+env*reflectivity;
+      vec3 skylight=mix(vec3(.66,.80,1.),vec3(1.,.52,.32),dusk);
+      col+=skylight*.33*(1.-V.y)*(.9+surface.y*.48)*(.11+.89*day);
       float shine=pow(max(0.,dot(reflect(-V,N),sun)),28.);
-      col+=vec3(1.,.69,.286)*(shine*.77+pow(max(.0,wave),610.)*2.4);
+      col+=vec3(1.,.69,.286)*day*(shine*.77+pow(max(.0,wave),610.)*2.4);
       // Broader warm sky reflection under the solar disk, with fine glints.
       vec3 R=reflect(-V,N);
       float warm=pow(max(0.,.5+.5*dot(R,sun)),9.);
       float glitter=smoothstep(.33,.62,surface.x+surface.y*.43);
-      col+=vec3(1.,.67,.29)*warm*(.16+glitter*1.04);
+      col+=vec3(1.,.67,.29)*day*warm*(.16+glitter*1.04);
       float rim=(1.-smoothstep(.03,.195,depth))*(.38+surface.y*.44);
-      col=mix(col,vec3(.8,.845,.762),rim);
-      col=mix(col,vec3(.87,.96,.93),foam);
+      col+=spill*(.29+.24*surface.y);
+      col=mix(col,lit(vec3(.8,.845,.762),wp),rim);
+      col=mix(col,vec3(.87,.96,.93)*(.27+.73*day),foam);
       gl_FragColor=vec4(col,1.);
     }`)
   scene.add(water)
@@ -143,12 +148,15 @@ export function lake(scene,uniforms,meadow,renderer) {
   const lastCam=new THREE.Vector3(1e4,1e4,1e4)
   const lastRot=new THREE.Quaternion()
   let last=-9
+  const lastSun=new THREE.Vector3()
   const frustum=new THREE.Frustum(), matrix=new THREE.Matrix4()
   return function reflect(cam,time) {
     matrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
     frustum.setFromProjectionMatrix(matrix)
     if(!frustum.intersectsObject(water))return
-    if(time-last<.085 || (time-last<1.4 && lastCam.distanceTo(cam.position)<.4 && lastRot.angleTo(cam.quaternion)<.045 && cam.aspect===mirror.aspect))return
+    const still=lastCam.distanceTo(cam.position)<.4 && lastRot.angleTo(cam.quaternion)<.045 && cam.aspect===mirror.aspect
+    if(lastSun.dot(uniforms.sun.value)>.99995 && (time-last<.085 || (time-last<1.4 && still)))return
+    lastSun.copy(uniforms.sun.value)
     last=time
     lastRot.copy(cam.quaternion)
     lastCam.copy(cam.position)

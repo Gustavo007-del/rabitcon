@@ -214,6 +214,6 @@ export function banks(scene,uniforms){
   const reeds=new THREE.BufferGeometry()
   reeds.setAttribute('position',new THREE.Float32BufferAttribute(pos,3))
   reeds.setAttribute('color',new THREE.Float32BufferAttribute(cols,3))
-  scene.add(new THREE.Mesh(reeds,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide})))
+  scene.add(new THREE.Mesh(reeds,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})))
 }
 

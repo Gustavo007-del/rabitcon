@@ -181,6 +181,12 @@
           </div>
           <div class="row"><label for="zoom">Camera distance</label><input type="range" min="1.8" max="9" step=".1" value="4" id="zoom"></div>
           <div class="row"><label for="hints">Control hints</label><input type="checkbox" checked id="hints"></div>
+          <section id="daylight" aria-label="Regional daylight">
+            <div class="row"><strong>Local daylight</strong><time id="sun-time"></time></div>
+            <div id="sun-info"></div>
+            <button type="button" id="local-sun">Use my location</button>
+            <div id="sun-status" role="status"></div>
+          </section>
           <h3>Controls</h3>
           <dl id="bindings">
             <dt>Move</dt><dd>W A S D &nbsp; / &nbsp; Arrows</dd>

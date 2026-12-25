@@ -78,3 +78,9 @@ dd{text-align:right;color:#ffffffb3}
   .mobile{line-height:1.6;color:#fffC}
 }
 @media(max-width:380px){#fullscreen{display:none}}
+#daylight{margin-top:10px;padding:8px 13px 13px;background:#ffdc9410;border:1px solid #ffe6ac30;border-radius:13px}
+#daylight strong{font-weight:500}
+#sun-time{font-variant-numeric:tabular-nums;color:#ffe3aa}
+#local-sun{color:#ffdf9b;font-size:13px;padding:9px 0 3px}
+#local-sun:hover{text-decoration:underline}
+#sun-info,#sun-status{color:#fff4dacf;font-size:12px;line-height:1.5;text-wrap:pretty}

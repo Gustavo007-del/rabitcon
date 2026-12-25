@@ -5,7 +5,7 @@ import {shop,nearShop} from './shop-site.js'
 import {categories,products} from './shop-catalog.js'
 import './shop.css'
 
-export async function buildShop(scene,timber,seeds){
+export async function buildShop(scene,timber,{seeds,sun,day,lamps},lights){
   const {scene:store}=await new GLTFLoader().loadAsync(asset('/models/shop.glb'))
   const surface=props=>new THREE.MeshStandardMaterial({vertexColors:true,...props})
   const materials={
@@ -19,8 +19,8 @@ export async function buildShop(scene,timber,seeds){
   // Suggest the ridge and tree line in the small panes using the landscape's
   // noise texture. The view vector moves the glints without a second camera.
   materials.Glazing.onBeforeCompile=shader=>{
-    shader.uniforms.grain=seeds
-    shader.fragmentShader='uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    Object.assign(shader.uniforms,{grain:seeds,sun,day,lamps})
+    shader.fragmentShader='uniform sampler2D grain; uniform vec3 sun; uniform float day,lamps;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 ray=normalize(reflect(-vViewPosition,normal))*mat3(viewMatrix);
       float u=atan(ray.x,ray.z);
       float ridge=.075+.036*sin(25.*u)+.061*sin(8.*u)+.045*texture2D(grain,vec2(u*.42,.47)).r;
@@ -28,8 +28,9 @@ export async function buildShop(scene,timber,seeds){
       float haze=smoothstep(ridge-.006,ridge+.006,ray.y);
       vec3 reflection=mix(vec3(.06,.134,.166),vec3(.34,.53,.65),haze);
       reflection=mix(vec3(.016,.045,.046),reflection,smoothstep(fir-.01,fir+.006,ray.y));
-      float gleam=pow(max(0.,dot(ray,normalize(vec3(-.84,.33,-.54)))),28.);
-      outgoingLight=outgoingLight*.36+reflection*.69+vec3(.76,.406,.134)*gleam;
+      float gleam=pow(max(0.,dot(ray,sun)),28.);
+      outgoingLight=outgoingLight*.36+reflection*(.07+.62*day)+vec3(.76,.406,.134)*gleam*day
+        +vec3(.67,.24,.051)*lamps;
       #include <opaque_fragment>
     `)
   }
@@ -39,6 +40,7 @@ export async function buildShop(scene,timber,seeds){
   }
   store.position.set(shop.x,shop.y,shop.z)
   store.rotation.y=shop.yaw
+  lights.shop(store)
   scene.add(store)
 }
 

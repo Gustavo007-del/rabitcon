@@ -224,5 +224,5 @@ export function createVisitors(scene,camera,rabbit,doors) {
     if (labels.length) placeLabels()
     directions(now)
   }
-  return {add,remove,clear,say,update,jetpack,avatarFor}
+  return {add,remove,clear,say,update,jetpack,avatarFor,values:()=>visitors.values()}
 }

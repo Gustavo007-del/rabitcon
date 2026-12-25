@@ -281,7 +281,7 @@ export function play(camera,rabbit,trees,onQuality) {
   el.onpointermove=e=>{
     if(!drag || e.pointerId!==drag.pointerId)return
     yaw-=(e.clientX-drag.clientX)*.0048
-    pitch=clamp(pitch+(e.clientY-drag.clientY)*.0038,-.29,1.06)
+    pitch=clamp(pitch+(e.clientY-drag.clientY)*.0038,-1.55,1.06)
     drag=e
   }
   el.onlostpointercapture=()=>drag=null
@@ -432,7 +432,8 @@ export function play(camera,rabbit,trees,onQuality) {
     // on dismount without changing the player's orbit or zoom bindings.
     const viewYaw=yaw+(trip ? trip.weight*.44 : 0)
     const ascent=flight ? smooth(.15,4.5,air) : 0
-    const viewPitch=pitch+(trip ? trip.weight*.15 : ascent*.10)
+    // Keep the orbit above the hillside, then tilt in place to see the high sun.
+    const viewPitch=Math.max(-.29,pitch)+(trip ? trip.weight*.15 : ascent*.10)
     // Orbit the hull rather than an individual bench, keeping the stern
     // and wake clear of the mobile controls from every seat.
     const p=trip?.boat ? boatCenter.set(trip.cx,trip.y,trip.cz) : hero.position
@@ -463,7 +464,7 @@ export function play(camera,rabbit,trees,onQuality) {
     }
     camera.position.set(x,cy+rise,z)
     const correction=Math.atan2(actual*Math.sin(tilt)+rise,actual*Math.cos(tilt))-tilt
-    camera.rotation.set(-viewPitch-correction,viewYaw,0,'YXZ')
+    camera.rotation.set(-viewPitch-correction+Math.max(0,-.29-pitch),viewYaw,0,'YXZ')
     camera.updateMatrixWorld()
   }
   return controls

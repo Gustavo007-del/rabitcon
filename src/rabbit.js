@@ -60,7 +60,7 @@ function loadJetpack(){
     jetpackTemplate=gltf.scene
   },undefined,()=>{jetpackLoading=false})
 }
-export async function createRabbit() {
+export async function createRabbit({sun,day}) {
   const { scene } = await new GLTFLoader().loadAsync(asset('/models/rabbit.glb'))
   const coat = scene.getObjectByName('Coat')
   coat.castShadow = coat.receiveShadow = true
@@ -68,11 +68,12 @@ export async function createRabbit() {
   coat.material.normalScale.multiplyScalar(.58)
   // Simulate backlit guard hairs at grazing angles on the coat.
   coat.material.onBeforeCompile = shader => {
-    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
+    Object.assign(shader.uniforms,{sun,day})
+    shader.fragmentShader='uniform vec3 sun; uniform float day;\n'+shader.fragmentShader.replace('#include <opaque_fragment>', `
       vec3 worldNormal = inverseTransformDirection(normal,viewMatrix);
       float facing = 1.0 - max(dot(normal,normalize(vViewPosition)),0.0);
-      float rim = pow(facing,2.3)*smoothstep(-.35,.84,dot(worldNormal,normalize(vec3(-.84,.33,-.54))));
-      outgoingLight += vec3(.8,.56,.26)*rim + diffuseColor.rgb*vec3(.061,.082,.103);
+      float rim = pow(facing,2.3)*smoothstep(-.35,.84,dot(worldNormal,sun));
+      outgoingLight += vec3(.8,.56,.26)*rim*day + diffuseColor.rgb*mix(vec3(.16,.11,.068),vec3(.035,.042,.056),day);
       #include <opaque_fragment>
     `)
   }
@@ -114,7 +115,9 @@ export function createPeerRabbit() {
   scene.scale.setScalar(scale)
   scene.rotation.y = PI
   const coat = scene.getObjectByName('Coat')
-  coat.material=coat.material.clone()
+  const original=coat.material
+  coat.material=original.clone()
+  coat.material.onBeforeCompile=original.onBeforeCompile
   const bones = Object.fromEntries(coat.skeleton.bones.map(b => [b.name, b]))
   const { Chest, Head, Nose, Tail, Pelvis } = bones
   const { eyes, glints, lines } = addFace(bones)

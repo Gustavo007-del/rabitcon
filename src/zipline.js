@@ -12,7 +12,7 @@ class Cable extends THREE.Curve {
   }
 }
 
-export async function buildZipline(scene,timber){
+export async function buildZipline(scene,timber,lights){
   const {scene:parts}=await new GLTFLoader().loadAsync(asset('/models/zipline.glb'))
   const iron=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.55,roughness:.39})
   const seat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.76})
@@ -47,6 +47,7 @@ export async function buildZipline(scene,timber){
   const rollers=['Roller0','Roller1'].map(name=>parts.getObjectByName(name))
   head.add(parts.getObjectByName('Carriage'),...rollers)
   basket.add(parts.getObjectByName('Suspension'),parts.getObjectByName('Sling'))
+  lights.carriage(head)
   rig.add(head,basket)
   rig.rotation.y=heading
   scene.add(rig)

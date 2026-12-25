@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import {random} from './world.js'
-import {meshShader,u,optics,groundInfo,groundLight} from './nature.js'
+import {meshShader,u,optics,illumination,groundInfo,groundLight} from './nature.js'
 
 // Each far clump shares a small alpha mask of fine grass stems.
 function tuftMask() {
@@ -55,12 +55,12 @@ const plantShader=optics+groundInfo+`
     return .25+smoothstep(.25,.89,fnoise(p*.35-t))+.42*fnoise(p*1.5-t*1.63);
   }
 `
-const fragment=groundInfo+groundLight+`
+const fragment=illumination+groundInfo+groundLight+`
   varying vec3 color, wp;
   void main(){
     float shadow=castShadow(wp);
     vec3 c=color*mix(vec3(.43,.56,.78),vec3(1.),shadow);
-    gl_FragColor=vec4(c,1.);
+    gl_FragColor=vec4(lit(c,wp),1.);
   }`
 export function meadow(scene,uniforms){
   const batches=[]
@@ -158,14 +158,14 @@ export function meadow(scene,uniforms){
       color=mix(vec3(.195,.285,.056),vec3(.916,.757,.245),clamp(info.a+.38*(plant.w-.5),.0,1.));
       color*=mix(.63,1.43,uv.y)*(.79+.35*plant.z)*mix(vec3(.39,.57,.77),vec3(1.),canopy(p));
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
-    }`,groundInfo+groundLight+`
+    }`,illumination+groundInfo+groundLight+`
       varying vec2 st;varying vec3 color,wp;
       uniform sampler2D mask;
       void main(){
         float a=texture2D(mask,st).a;
         if(a<.29) discard;
         vec3 c=color*mix(vec3(.48,.56,.78),vec3(1.),castShadow(wp));
-        gl_FragColor=vec4(c,a);
+        gl_FragColor=vec4(lit(c,wp),a);
       }`,{side:THREE.DoubleSide,alphaToCoverage:true})
   tufts.renderOrder=2
   tufts.frustumCulled=false

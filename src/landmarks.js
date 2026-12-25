@@ -1,7 +1,7 @@
 import {cabins,gameTable} from './world.js'
 import {shop} from './shop-site.js'
 import {dock} from './dock.js'
-import {launch} from './zipline-path.js'
+import {launch,landing,cableLights} from './zipline-path.js'
 
 // The two maps share the same symbols and world-space destinations.
 const huts=cabins.map(([x,z])=>({x,z}))
@@ -45,4 +45,35 @@ export function rimPins(points,radius,spacing,reserved=[]){
     }
   }
   return pins.slice(reserved.length)
+}
+
+// Mark every lit destination underneath the original map symbols. The same
+// transform used to draw the terrain keeps the glow centred while rotating.
+export function nightMap(ctx,{lamps,boat,skiff,players},project,x,y,size,radius){
+  if(!lamps)return
+  ctx.save()
+  ctx.globalAlpha=lamps
+  ctx.fillStyle='#0a193c77'
+  ctx.fillRect(x,y,size,size)
+  for(const light of cableLights){
+    const p=project(light)
+    ctx.fillStyle=light.amber?'#ffda83':'#a8faff'
+    ctx.beginPath()
+    ctx.arc(p.x,p.y,1.35,0,Math.PI*2)
+    ctx.fill()
+  }
+  function illuminate(place,radius,water){
+    const p=project(place)
+    if(p.x<x-radius || p.x>x+size+radius || p.y<y-radius || p.y>y+size+radius)return
+    const glow=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,radius)
+    glow.addColorStop(0,'#fffade')
+    glow.addColorStop(.39,water?'#a8faffed':'#ffdf87ef')
+    glow.addColorStop(1,water?'#61d4ff00':'#ffab3b00')
+    ctx.fillStyle=glow
+    ctx.fillRect(p.x-radius,p.y-radius,radius*2,radius*2)
+  }
+  for(const place of [...huts,shop,launch,landing])illuminate(place,radius,false)
+  for(const place of [dock,gameTable,boat,skiff])illuminate(place,radius,true)
+  for(const player of players)illuminate(player,radius*.76,false)
+  ctx.restore()
 }

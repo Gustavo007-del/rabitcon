@@ -398,7 +398,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
         case 'leave':
           leave()
           return socket.close(1000, 'Left meadow')
-        case 'ping': return reply({ type: 'pong' })
+        case 'ping': return reply({ type: 'pong', now:Date.now() })
         case 'boat': {
           const helm=msg.action==='steer'
           const reject=message=>reply({type:'boat-error',message})

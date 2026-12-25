@@ -1,6 +1,8 @@
 import * as THREE from 'three'
-import {asset,buildWorld,generateTrees,lightDir} from './world.js'
-import {u,sky,hills,mountains,randomTexture,sunlight} from './nature.js'
+import {asset,buildWorld,generateTrees} from './world.js'
+import {u,sky,hills,mountains,randomTexture} from './nature.js'
+import {daylight} from './daylight.js'
+import {lanterns} from './lanterns.js'
 import {lake} from './lake.js'
 import {meadow} from './meadow.js'
 import {huts,woods,banks} from './forest.js'
@@ -27,13 +29,15 @@ async function start() {
   Object.assign(sun.shadow.camera,{left:-19,right:19,top:18,bottom:-18,near:1,far:138})
   sun.shadow.bias=-.00027
   sun.shadow.normalBias=.027
-  scene.add(sun,sun.target,new THREE.HemisphereLight(0xfff8f0,0xe2ce98,1.55))
+  scene.add(sun,sun.target)
   function progress(v) { $('progress').value=v }
   progress(8)
   const uniforms={
-    sun:u(lightDir),bunny:u(new THREE.Vector3()),clock:u(0),cabinMask:u(new THREE.Vector4()),
+    sun:u(new THREE.Vector3()),day:u(1),dusk:u(0),noon:u(0),lamps:u(0),shade:u(null),lightMapNight:u(null),
+    bunny:u(new THREE.Vector3()),clock:u(0),cabinMask:u(new THREE.Vector4()),
     shadowTex:u(null),shadowMat:u(sun.shadow.matrix),seeds:u(randomTexture())
   }
+  const lights=lanterns(scene,renderer,uniforms)
   const loader=new THREE.TextureLoader()
   const creatures=loadCreatures()
   const marquee=loader.loadAsync(asset('/textures/aqua-archer.png'))
@@ -44,20 +48,21 @@ async function start() {
       t.anisotropy=key==='grassMap'?8:4
       uniforms[key]=u(t)
     })
-  const house=huts(scene), animal=createRabbit(), range=mountains(scene,uniforms)
-  const zipline=house.then(({timber})=>buildZipline(scene,timber))
-  const boat=house.then(({timber})=>buildBoat(scene,timber,uniforms))
-  const shop=house.then(({timber})=>buildShop(scene,timber,uniforms.seeds))
+  const house=huts(scene), animal=createRabbit(uniforms), range=mountains(scene,uniforms)
+  const zipline=house.then(({timber})=>buildZipline(scene,timber,lights))
+  const boat=house.then(({timber})=>buildBoat(scene,timber,uniforms,lights))
+  const shop=house.then(({timber})=>buildShop(scene,timber,uniforms,lights))
   await new Promise(done=>setTimeout(done,20))
   uniforms.field=u(buildWorld())
   const trees=generateTrees()
   const forest=woods(scene,uniforms,trees)
   progress(33)
   await new Promise(done=>setTimeout(done,25))
-  uniforms.shade=u(sunlight(trees))
+  const updateSun=daylight(scene,sun,uniforms,trees)
+  updateSun()
   progress(53)
   const [{update:updateHuts,timber},drawZipline,drawBoat,archerSign,archerModels]=await Promise.all([house,zipline,boat,marquee,creatures,shop,range,...maps])
-  const updateArcher=buildGameTable(scene,timber,archerSign,uniforms)
+  const updateArcher=buildGameTable(scene,timber,archerSign,uniforms,lights)
   const rabbit=await animal, updateTrees=await forest
   scene.add(rabbit.root)
   sky(scene,uniforms)
@@ -67,6 +72,7 @@ async function start() {
   const grass=meadow(scene,uniforms)
   banks(scene,uniforms)
   const reflect=lake(scene,uniforms,grass,renderer)
+  const updateLights=lights.finish()
   progress(72)
   let quality,automatic,seconds=0,frames=0
   function resize(){
@@ -109,8 +115,10 @@ async function start() {
     if(!rabbit.root.visible)uniforms.bunny.value.set(9999,0,9999)
     uniforms.clock.value=time
     updateTrees(camera.position.x,camera.position.z)
+    updateSun()
+    updateLights(rabbit.root,social?.visitors)
     sun.target.position.set(Math.round(p.x),Math.round(p.y),Math.round(p.z))
-    sun.position.copy(sun.target.position).addScaledVector(lightDir,65)
+    sun.position.copy(sun.target.position).addScaledVector(uniforms.sun.value,65)
     reflect(camera,time)
     renderer.render(scene,camera)
   }
@@ -139,7 +147,7 @@ async function start() {
   $('loader').classList.add('loaded')
   requestAnimationFrame(animate)
   await gate.ready
-  social=createSocial({controls,scene,camera,renderer,rabbit,trees,gate,drawZipline,drawBoat,archerModels})
+  social=createSocial({controls,scene,camera,renderer,rabbit,trees,gate,drawZipline,drawBoat,archerModels,lamps:uniforms.lamps})
 }
 $('retry').onclick=()=>location.reload()
 start().catch(err=>{

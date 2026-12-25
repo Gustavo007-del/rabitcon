@@ -128,7 +128,7 @@ function addGangway(table,plank){
   table.add(fittings.mesh())
 }
 
-export function buildGameTable(scene,timber,archerSign,uniforms){
+export function buildGameTable(scene,timber,archerSign,uniforms,lights){
   const {x,z,width,depth}=gameTable
   const table=new THREE.Group()
   table.position.set(x,height(x,z),z)
@@ -169,7 +169,7 @@ export function buildGameTable(scene,timber,archerSign,uniforms){
   table.add(gear.mesh())
   const updateMarquee=buildMarquee(table,archerSign)
   for(const part of table.children)part.receiveShadow=part.castShadow=true
-  const updateSkiff=buildSkiff(scene,uniforms)
+  const updateSkiff=buildSkiff(scene,uniforms,lights)
   return (time,camera,player,skiff)=>{
     updateMarquee(time,camera.position,player)
     updateSkiff(time,skiff)

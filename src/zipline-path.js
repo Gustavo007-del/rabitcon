@@ -45,6 +45,11 @@ export function canBoard(x,z){
 export const exitPose={...platformPoint(landing,-.43,1.22),speed:0,air:0,yaw:heading}
 export const restartPose={x:launch.x,z:launch.z,yaw:heading,speed:0,air:0}
 export const cableY=t=>launch.y+cableHeight+(landing.y-launch.y)*t-10*t*(1-t)
+export const cableLights=Array.from({length:23},(_,i)=>{
+  const t=(i+1)/24
+  return {x:launch.x+(landing.x-launch.x)*t,z:launch.z+(landing.z-launch.z)*t,
+    y:cableY(t)+.035,amber:(i+1)%4===0}
+})
 const smooth=n=>n<=0?0:n>=1?1:n*n*(3-2*n)
 export function rideState(player,now){
   return {start:now,until:now+duration,x:player.x,z:player.z,yaw:player.yaw}
