@@ -1,7 +1,7 @@
 import {height,clamp,cabins} from './world.js'
 import {dock} from './dock.js'
 import {launch,landing} from './zipline-path.js'
-import {distance,landmarks,places,mapPoint,rimPins} from './landmarks.js'
+import {nightMap,distance,landmarks,places,mapPoint,rimPins} from './landmarks.js'
 import './minimap.css'
 
 const scale=1.65, radius=80, rim=61
@@ -64,7 +64,7 @@ function terrainPatch(trees){
   }
 }
 
-export function createMinimap({trees,getPlayers,getBoat,open,destination}){
+export function createMinimap({trees,lamps,getPlayers,getBoat,getSkiff,open,destination}){
   const button=document.getElementById('minimap'),caption=button.querySelector('span')
   const canvas=button.querySelector('canvas'),ctx=canvas.getContext('2d')
   const drawTerrain=terrainPatch(trees)
@@ -98,7 +98,8 @@ export function createMinimap({trees,getPlayers,getBoat,open,destination}){
     if(now-last<65||document.hidden||document.body.classList.contains('hide'))return
     last=now
     const players=getPlayers(),me=players[0],boat=getBoat(),guide=destination()
-    const view=[me.yaw,boat.x,boat.z,guide?.name,...players.map(p=>p.id+','+p.x+','+p.z)].join('|')
+    const skiff=getSkiff()
+    const view=[lamps.value,me.yaw,boat.x,boat.z,skiff.x,skiff.z,guide?.name,...players.map(p=>p.id+','+p.x+','+p.z)].join('|')
     if(view===lastView)return
     lastView=view
     const label=guide?guide.name+' · '+Math.round(distance(me,guide))+' m':''
@@ -106,6 +107,7 @@ export function createMinimap({trees,getPlayers,getBoat,open,destination}){
     ctx.save()
     ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.clip()
     drawTerrain(ctx,me)
+    nightMap(ctx,{lamps:lamps.value,boat,skiff,players},p=>mapPoint(me,p,scale),-radius,-radius,2*radius,19)
     circle(ctx,0,0,75,'#192e251c','#172d29a6',10)
     const pins=[],outer=[]
     const markers=places(me,boat)

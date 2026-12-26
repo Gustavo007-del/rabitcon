@@ -1,6 +1,7 @@
 import {$} from './play.js'
 import './account.css'
 import {setRabbitGender} from './rabbit.js'
+import {sunClock} from './solar.js'
 
 async function request(data) {
   const response=await fetch('/api/account', {
@@ -8,6 +9,8 @@ async function request(data) {
     ...(data && {headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),
     signal:AbortSignal.timeout(18000)
   })
+  // The live backdrop is visible before the room connection opens.
+  if(!data) sunClock.sync(Date.parse(response.headers.get('Date')))
   const result=await response.json()
   if(!response.ok)throw new Error(result.error || 'Please try again.')
   return result.player

@@ -1,9 +1,9 @@
 import './map.css'
-import { cabins, clamp, counterWidth, gameTable, gangway, height, lake, mix, noise, random, skiff, smooth } from './world.js'
+import { cabins, clamp, counterWidth, gameTable, gangway, height, lake, mix, noise, random, smooth } from './world.js'
 import {launch,landing} from './zipline-path.js'
 import {dock} from './dock.js'
 import {shop} from './shop-site.js'
-import {aquaArcher,places,distance as rangeTo} from './landmarks.js'
+import {nightMap,aquaArcher,places,distance as rangeTo} from './landmarks.js'
 
 // North is -Z. Both the relief plate and the overlays use world metres.
 const radius = 310
@@ -200,7 +200,7 @@ function drawHut(ctx,x,y,scale) {
   ctx.restore()
 }
 
-export function createMap({trees, getPlayers, getBoat, onFace, onOpen}) {
+export function createMap({trees, lamps, getPlayers, getBoat, getSkiff, onFace, onOpen}) {
   const dialog = document.createElement('dialog')
   dialog.id = 'valley-map'
   dialog.setAttribute('aria-labelledby', 'vm-title')
@@ -348,6 +348,8 @@ export function createMap({trees, getPlayers, getBoat, onFace, onOpen}) {
     const detail = unit() > 1.8
     ctx.drawImage(detail ? terrain.plate : terrain.overview,sx(-radius),sz(-radius),side*zoom,side*zoom)
     if (detail) terrain.paintTrees(ctx,cx,cz,side,unit())
+    const boat=getBoat(),skiff=getSkiff()
+    nightMap(ctx,{lamps:lamps.value,boat,skiff,players},p=>({x:sx(p.x),y:sz(p.z)}),0,0,side,clamp(13*unit(),14,29))
     const label = (text,x,z,sky=false,align='center') => {
       ctx.save()
       ctx.font = 'italic ' + clamp(side/32*zoom**.3,12,24) + 'px Georgia, serif'
@@ -365,11 +367,13 @@ export function createMap({trees, getPlayers, getBoat, onFace, onOpen}) {
     ctx.strokeStyle='#603a21'
     ctx.fillStyle='#ffde91'
     ctx.lineWidth=1.6
+    ctx.globalAlpha=1-.75*lamps.value
     ctx.setLineDash([4,3])
     ctx.beginPath()
     ctx.moveTo(sx(launch.x),sz(launch.z))
     ctx.lineTo(sx(landing.x),sz(landing.z))
     ctx.stroke()
+    ctx.globalAlpha=1
     ctx.setLineDash([])
     for(const p of [launch,landing]){
       ctx.beginPath()
@@ -386,7 +390,6 @@ export function createMap({trees, getPlayers, getBoat, onFace, onOpen}) {
     ctx.moveTo(sx(dock.x),sz(dock.z))
     ctx.lineTo(sx(dock.x),sz(dock.z-dock.length))
     ctx.stroke()
-    const boat=getBoat()
     ctx.translate(sx(boat.x),sz(boat.z))
     ctx.rotate(-boat.yaw)
     ctx.fillStyle='#ffde91'
@@ -415,7 +418,7 @@ export function createMap({trees, getPlayers, getBoat, onFace, onOpen}) {
         gangway.width*unit(),(gangway.startZ-gangway.endZ)*unit())
       ctx.fillStyle='#046065'
       ctx.beginPath()
-      ctx.ellipse(sx(skiff.x),sz(skiff.z),1.3*unit(),.52*unit(),0,0,Math.PI*2)
+      ctx.ellipse(sx(skiff.x),sz(skiff.z),1.3*unit(),.52*unit(),-(skiff.yaw||0),0,Math.PI*2)
       ctx.fill()
       ctx.stroke()
     }
@@ -536,7 +539,7 @@ export function createMap({trees, getPlayers, getBoat, onFace, onOpen}) {
     const me = players.find(p => p.self)
     if (!me) return
     const {x,z,yaw}=getBoat()
-    const state = JSON.stringify([players,x,z,yaw])
+    const state = JSON.stringify([players,x,z,yaw,getSkiff(),lamps.value])
     if (state === lastState && !dirty) return
     lastState = state
     let target = players.find(p => p.id === selected)

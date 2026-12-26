@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import {asset, random, height, lightDir, cabins, clamp} from './world.js'
+import {asset, random, height, cabins, clamp, lightDir} from './world.js'
 import {shop} from './shop-site.js'
 
 export const u = v => ({value:v})
@@ -16,19 +16,21 @@ export function randomTexture() {
 
 // The stationary canopy and long cast shadows share a texture across ground,
 // flowers and blades. A finer moving shadow map handles nearby geometry.
-export function sunlight(trees) {
-  const cv=document.createElement('canvas')
-  cv.width=cv.height=3072
+export function sunlight(trees,dir,texture) {
+  const cv=texture?.image || document.createElement('canvas')
+  if(!texture)cv.width=cv.height=3072
+  const theta=Math.atan2(-dir.z,-dir.x)
+  const dx=Math.cos(theta),dz=Math.sin(theta)
+  const stretch=clamp(.33*Math.hypot(dir.x,dir.z)/Math.max(.1,dir.y),.09,1.55)
   const c=cv.getContext('2d')
-  c.scale(4,4)
+  c.setTransform(4,0,0,4,0,0)
   c.translate(384,384)
   c.fillStyle='white'
   c.fillRect(-384,-384,768,768)
   for(const t of trees){
     if(Math.abs(t.x)>390 || Math.abs(t.z)>390) continue
-    const h=t.h,sx=t.x+h*1.34,sz=t.z+h*.85
-    const theta=Math.atan2(-lightDir.z,-lightDir.x)
-    const l=clamp((h+t.y-height(sx,sz))*.92,2,h*1.5)
+    const h=t.h,sx=t.x+h*1.59*dx*stretch,sz=t.z+h*1.59*dz*stretch
+    const l=clamp((h+t.y-height(sx,sz))*.92,2,h*1.5)*stretch
     c.save()
     c.translate(t.x,t.z)
     c.rotate(theta)
@@ -60,8 +62,8 @@ export function sunlight(trees) {
     c.save()
     c.translate(x,z)
     c.save()
-    c.rotate(.57)
-    c.scale(s,s)
+    c.rotate(theta)
+    c.scale(s*stretch,s)
     c.fillStyle='rgba(0,0,0,.67)'
     c.beginPath()
     c.moveTo(-1,-3.1)
@@ -77,13 +79,34 @@ export function sunlight(trees) {
     c.fillRect(-2.73,-3.29,5.46,6.58)
     c.restore()
   }
-  const tex=new THREE.CanvasTexture(cv)
+  const tex=texture || new THREE.CanvasTexture(cv)
+  tex.needsUpdate=true
   tex.flipY=false
   tex.anisotropy=4
   return tex
 }
 
-export const optics=`
+// Custom landscape shaders use display-space colours. Keep the original
+// palette at golden hour, with cooler skylight under the high sun.
+export const illumination=`
+uniform float day,dusk,noon,lamps;
+uniform sampler2D lightMapNight;
+uniform vec3 bunny;
+vec3 lamplight(vec3 p){
+  if(lamps<=0.)return vec3(0.);
+  vec3 local=p-bunny;
+  local.y*=.82;
+  float pool=1.-smoothstep(.42,3.65,length(local));
+  return lamps*(vec3(.89,.72,.49)*pool+texture2D(lightMapNight,p.xz/640.+.5).rgb);
+}
+vec3 lit(vec3 col,vec3 p){
+  vec3 daylight=mix(vec3(1.),vec3(.98,1.025,1.09),noon);
+  daylight*=vec3(1.,1.-.23*dusk,1.-.25*dusk);
+  vec3 cool=mix(col,vec3(dot(col,vec3(.27,.62,.11))),.63)*vec3(.086,.157,.31);
+  return mix(cool,col*daylight,day)+col*lamplight(p);
+}
+`
+export const optics=illumination+`
 uniform vec3 sun;
 uniform sampler2D seeds;
 uniform float clock;
@@ -96,17 +119,20 @@ vec3 air(vec3 col, vec3 pos){
   float density=(.00087 + .00085*exp(-max(0.,pos.y)*.038))*(1.+1.3*light);
   vec3 haze=mix(vec3(.422,.62,.799),vec3(1.14,.76,.49),light);
   float mist=smoothstep(140.,440.,dist)*exp(-abs(pos.y-36.)*.027);
-  return mix(col,haze,1.-exp(-density*dist))+vec3(.67,.317,.093)*pow(g,22.)*smoothstep(0.,145.,dist)
-         +vec3(.095,.108,.129)*mist;
+  haze=mix(haze,vec3(.60,.74,.87),noon*.66);
+  haze=mix(vec3(.061,.114,.212),haze,day);
+  haze=mix(haze,vec3(.93,.365,.19),dusk*light*.76);
+  vec3 glow=vec3(.67,.317,.093)*pow(max(g,0.),22.)*smoothstep(0.,145.,dist);
+  return mix(lit(col,pos),haze,1.-exp(-density*dist))+glow*(day*(1.-noon*.8)+dusk*.44)
+         +vec3(.095,.108,.129)*mist*(.12+.88*day);
 }
 `
 export const groundInfo=`
 uniform sampler2D field, shade, shadowTex;
 uniform mat4 shadowMat;
-uniform vec3 bunny;
 vec4 readField(vec2 p){return texture2D(field,p/640.625+.5);}
 float decode(vec4 f){return dot(f.rg,vec2(255.,.99609375))-16.;}
-float canopy(vec2 p){return texture2D(shade,p/768.+.5).r;}
+float canopy(vec2 p){return mix(.83,texture2D(shade,p/768.+.5).r,day);}
 float occlusion(vec3 p) {
   vec2 diff=p.xz-bunny.xz;
   return mix(.49,1.,smoothstep(.06,.49,length(diff*vec2(1.21,1.))))+
@@ -116,6 +142,7 @@ float occlusion(vec3 p) {
 export const groundLight=`
 #include <packing>
 float castShadow(vec3 wp) {
+  if(day<=0.)return 1.;
   vec4 coord=shadowMat*vec4(wp+vec3(0.,.035,0.),1.);
   float edge=max(abs(coord.x-.5),abs(coord.y-.5));
   if(edge>=.5)return 1.;
@@ -125,7 +152,7 @@ float castShadow(vec3 wp) {
   lit+=step(d,unpackRGBAToDepth(texture2D(shadowTex,coord.xy-off.xy)));
   lit+=step(d,unpackRGBAToDepth(texture2D(shadowTex,coord.xy+vec2(off.y,-off.x))));
   lit+=step(d,unpackRGBAToDepth(texture2D(shadowTex,coord.xy-vec2(off.y,-off.x))));
-  return mix(lit*.25,1.,smoothstep(.43,.5,edge));
+  return mix(1.,mix(lit*.25,1.,smoothstep(.43,.5,edge)),day);
 }
 `
 export function meshShader(geometry,uniforms,vertexShader,fragmentShader,extra={}) {
@@ -195,7 +222,7 @@ export function hills(scene,uniforms) {
     float high=fnoise(p*1.76)*.28+rough*.36+growth*.65;
     float blades=smoothstep(4.,33.,dist);
     float sunlit=min(mix(cover,.24,far),castShadow(wp));
-    sunlit*=clamp(.93+dot(normalize(N),sun)*.41,.35,1.1);
+    sunlit*=mix(.9,clamp(.93+dot(normalize(N),sun)*.41,.35,1.1),day);
     float patches=fnoise(p*.053)*.42+growth*.58+.19*(rough-.5);
     float grassRills=fnoise(mat2(.32,.88,-.88,.32)*p*vec2(.76,2.82));
     patches+=.15*(grassRills-.5);
@@ -233,21 +260,32 @@ export async function mountains(scene,uniforms) {
     geo.attributes.position.setXYZ(k,Math.sin(a)*r,h,-Math.cos(a)*r)
     geo.attributes.uv.setXY(k,i/count,1-j/(rows-1))
   }
-  // Double-sided so both slopes are visible from the valley and in the lake.
+  // granite.webp contains the original grazing light and fine rock detail.
+  // Relight the broad slopes using the ridge mesh, retaining that texture
+  // unchanged when the sun returns to the original golden-hour direction.
+  geo.computeVertexNormals()
+  // Keep the live uniform table while the rock textures load in parallel.
+  uniforms.bakedSun=u(lightDir)
   const range=meshShader(geo,uniforms,`
-    varying vec3 wp;
+    varying vec3 wp,slope;
     varying vec2 st;
     void main(){
       wp=position; st=uv;
+      slope=normal.y<0.?-normal:normal;
       gl_Position=projectionMatrix * viewMatrix *vec4(position,1.);
     }`,optics+`
     uniform sampler2D mountainMap, rock;
-    varying vec3 wp; varying vec2 st;
+    uniform vec3 bakedSun;
+    varying vec3 wp,slope; varying vec2 st;
     void main(){
       vec3 m=texture2D(mountainMap,st).rgb;
       vec2 coord=vec2(wp.x*.71+wp.z*.79,wp.y*.95+wp.x*.21-wp.z*.25);
       vec3 tex=texture2D(rock,coord*.008).rgb;
       float s=smoothstep(.04,.82,m.r);
+      vec3 n=normalize(slope);
+      float facing=max(0.,dot(n,sun));
+      float shift=facing-max(0.,dot(n,bakedSun));
+      s=clamp(s+.67*shift*(.46+.54*m.g),0.,1.);
       float snow=pow(m.b,1.5)*smoothstep(.13,.69,m.g);
       vec3 shadow=vec3(.057,.118,.184)*(.55+.86*m.g);
       vec3 direct=vec3(.59,.484,.409)*(.28+tex*1.13)*(.45+.55*m.g);
@@ -259,6 +297,12 @@ export async function mountains(scene,uniforms) {
       float haze=1.-exp(-length(ray)*(.00024+.00173*exp(-max(0.,wp.y)*.012)));
       col=mix(col*vec3(.78,1.1,1.17),vec3(.427,.660,.84),haze);
       col=mix(col,vec3(1.06,.722,.546),clamp(g*.85+g*.5*exp(-max(0.,wp.y)*.008),0.,1.));
+      // The last light catches the summits above the valley mist.
+      float summit=smoothstep(62.,270.,wp.y);
+      vec3 blue=col*vec3(.14,.215,.36)+vec3(.008,.016,.043)*haze;
+      vec3 peach=vec3(1.,.35,.135)*(g*(.21+.26*summit)+
+        summit*(.09+.57*facing)*(.38+.35*m.g+.27*snow));
+      col=mix(blue,col,day)+peach*dusk;
       gl_FragColor=vec4(col,1.);
     }`,{side:THREE.DoubleSide})
   tileGrid(scene,range,count,rows-1,128,rows-1)
@@ -279,11 +323,31 @@ export function sky(scene,uniforms){
       float mus=max(0.,dot(d,sun));
       vec3 tint=mix(vec3(.902,.898,.843),vec3(.23,.54,.78),pow(smoothstep(-.014,.83,a),.46));
       float warm=pow(.5+.5*mus,6.);
-      tint=mix(tint,vec3(1.,.776,.569),warm*.92);
+      tint=mix(tint,vec3(1.,.776,.569),warm*.92*(1.-noon*.87));
       vec2 uv=d.xz/(a+.08)*vec2(2.3,5.8)+vec2(clock*.004,0.);
       float clouds=fnoise(uv)*.51+fnoise(uv*2.25)*.244+fnoise(uv*5.5)*.143+fnoise(uv*11.7)*.075+fnoise(uv*28.)*.035;
-      tint=mix(tint,vec3(1.,.957,.902),smoothstep(.48,.82,clouds)*.67);
-      tint+=vec3(1.,.83,.61)*(.058/(.10+r)+.26*exp(-r*10.)+1.3*exp(-r*112.));
+      float cloud=smoothstep(.48,.82,clouds);
+      tint=mix(tint,vec3(1.,.957,.902),cloud*.67);
+      vec3 night=mix(vec3(.175,.296,.496),vec3(.012,.023,.082),smoothstep(.0,.70,a));
+      night+=vec3(.04,.054,.07)*cloud;
+      // Fixed celestial directions keep the stars still when the camera moves.
+      vec2 grid=d.xz/(1.+a)*420.;
+      vec3 star=texture2D(seeds,(floor(grid)+.5)/256.).rgb;
+      float size=length(fract(grid)-.18-.64*star.gb);
+      night+=vec3(.84,.9,1.)*smoothstep(.984,1.,star.r)*(1.-smoothstep(.015,.17,size))
+             *smoothstep(.04,.3,a)*(1.-cloud);
+      vec3 sunset=mix(vec3(1.,.38,.13),vec3(.29,.18,.37),smoothstep(.0,.44,a));
+      sunset+=vec3(.37,.29,.16)*cloud*(1.-smoothstep(.1,.62,a));
+      tint=mix(night,tint,day);
+      tint=mix(tint,sunset,dusk*(.28+.72*warm));
+      float visible=smoothstep(-.045,.015,sun.y);
+      tint+=vec3(1.,.83,.61)*(.058/(.10+r)+.26*exp(-r*10.))*visible*(1.-noon*.38);
+      tint+=vec3(1.,.47,.135)*dusk*warm*exp(-a*3.);
+      float disc=1.-smoothstep(.011,.013,r);
+      // Keep a distinct solar limb inside the bright atmospheric halo.
+      vec3 halo=mix(vec3(1.,.745,.37),vec3(.94,.946,.985),noon);
+      tint=mix(tint,min(tint,halo),1.-smoothstep(.02,.25,r));
+      tint=mix(tint,vec3(1.,1.,.935),disc*visible);
       gl_FragColor=vec4(tint,1.);
     }`,{side:THREE.BackSide,depthWrite:false})
   dome.frustumCulled=false

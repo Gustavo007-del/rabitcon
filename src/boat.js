@@ -47,7 +47,7 @@ function trimLaunch(hull){
   hull.add(trim.mesh())
 }
 
-export async function buildBoat(scene,timber,uniforms){
+export async function buildBoat(scene,timber,uniforms,lights){
   const {scene:parts}=await new GLTFLoader().loadAsync(asset('/models/boat.glb'))
   const hull=new THREE.Group()
   const metal=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.49,roughness:.34})
@@ -66,6 +66,7 @@ export async function buildBoat(scene,timber,uniforms){
     }else hull.add(part)
   }
   trimLaunch(hull)
+  lights.boat(hull)
   const wake=new THREE.Vector4(berth.x,berth.z,0,0)
   uniforms.launch={value:wake}
   hull.position.set(berth.x,0,berth.z)

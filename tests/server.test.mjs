@@ -268,8 +268,10 @@ test('heartbeat removes an unresponsive connection while healthy clients stay on
   const visit = await room(t, { heartbeatMs: 500 })
   const observer = await visit(), stale = await visit({ autoPong: false })
   assert.equal((await observer.next('leave')).id, stale.self.id)
+  const sent=Date.now()
   observer.send({ type: 'ping' })
-  await observer.next('pong')
+  const {now}=await observer.next('pong')
+  assert.ok(now>=sent && now<=Date.now())
 })
 
 test('invalid frames, chat spam, cross-origin connections and impossible poses are rejected', async t => {

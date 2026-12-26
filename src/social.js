@@ -13,8 +13,10 @@ import {createShop} from './shop.js'
 import {createBag} from './bag.js'
 import {createMinimap} from './minimap.js'
 import {createActions} from './actions.js'
+import {sunClock} from './solar.js'
+import {skiff} from './world.js'
 
-export function createSocial({controls,scene,camera,renderer,rabbit,trees,gate,drawZipline,drawBoat,archerModels}) {
+export function createSocial({controls,scene,camera,renderer,rabbit,trees,gate,drawZipline,drawBoat,archerModels,lamps}) {
   const players = new Map()
   const visitors = createVisitors(scene,camera,rabbit,controls.doors)
   const send = packet => network.send(packet)
@@ -44,8 +46,9 @@ export function createSocial({controls,scene,camera,renderer,rabbit,trees,gate,d
     const local = {...(me || solo), x,z,yaw:controls.yaw}
     return [local,...[...players.values()].filter(p=>!p.self).map(p=>p.trip?{...p,...p.trip}:p)]
   }
-  const map = createMap({trees,onOpen:controls.stop,onFace:controls.face,getBoat:boat.position,getPlayers:mapPlayers})
-  const minimap=createMinimap({trees,getPlayers:mapPlayers,getBoat:boat.position,open:map.open,destination:map.destination})
+  const mapData={trees,lamps,getBoat:boat.position,getSkiff:()=>controls.ride?.skiff||skiff,getPlayers:mapPlayers}
+  const map = createMap({...mapData,onOpen:controls.stop,onFace:controls.face})
+  const minimap=createMinimap({...mapData,open:map.open,destination:map.destination})
   bag=createBag({scene,camera,rabbit,controls,gate,store,send,map})
   const actions=createActions({players,rabbit,camera,send,controls,getMe:()=>me,avatarFor:visitors.avatarFor})
   window.addEventListener('keydown',e=>{
@@ -118,7 +121,9 @@ export function createSocial({controls,scene,camera,renderer,rabbit,trees,gate,d
   function receive(packet) {
     const player = players.get(packet.id)
     switch (packet.type) {
+      case 'pong':return sunClock.sync(packet.now)
       case 'welcome':
+        sunClock.sync(packet.now)
         doors.sync(packet.doors)
         gate.enter(packet.self)
         bag.connect(packet)
@@ -228,5 +233,5 @@ export function createSocial({controls,scene,camera,renderer,rabbit,trees,gate,d
     visitors.update(dt,time,chat.speaking)
     actions.update(performance.now())
   }
-  return {update,beforeUpdate(dt,time){line.update();boat.update(dt,time)},ready:network.ready}
+  return {update,get visitors(){return visitors.values()},beforeUpdate(dt,time){line.update();boat.update(dt,time)},ready:network.ready}
 }

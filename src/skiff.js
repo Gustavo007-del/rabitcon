@@ -3,7 +3,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {skiff} from './world.js'
 import {paintedParts} from './painted-parts.js'
 
-export function buildSkiff(scene,uniforms){
+export function buildSkiff(scene,uniforms,lights){
   const boat=paintedParts()
   // Stretch the hull rings along the keel, pinch the ends and lift the bow.
   function hull(profile,colour){
@@ -32,6 +32,7 @@ export function buildSkiff(scene,uniforms){
   boat.rod([-.91,.39,-.31],[-.91,.39,-.17],.03,0x78451e)
   const mesh=boat.mesh()
   mesh.position.set(skiff.x,0,skiff.z)
+  lights.skiff(mesh)
   scene.add(mesh)
   const wake=new THREE.Vector4()
   uniforms.skiffWake={value:wake}

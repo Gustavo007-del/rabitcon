@@ -78,7 +78,17 @@ Walk over finds to collect them. A ruby heart restores up to 25 HP or goes in th
 
 The map follows the actual terrain, trees, shoreline and cabins. Drag to pan, scroll or pinch to zoom, and select a player to locate them. **Face rabbit** turns your view toward that player. **Find me** centers your own marker. The setting and place names are fictional.
 
-The explorable area is bounded by a 564 m × 564 m square. The rabbit stays on dry land and collides with tree trunks and the cabin exteriors. The farther mountain ranges provide the horizon. The sun stays at a fixed low angle.
+The explorable area is bounded by a 564 m × 564 m square. The rabbit stays on dry land and collides with tree trunks and the cabin exteriors. The farther mountain ranges provide the horizon.
+
+## Local daylight
+
+**Settings → Local daylight** shows the local time, reference city and today’s estimated sunrise and sunset. Online, the clock synchronizes with the server during signup, on joining and through the regular connection heartbeat. The standalone file uses your device clock. All times use your browser’s time zone.
+
+The default location comes from [IANA’s time zone table](https://data.iana.org/time-zones/tzdb/zone.tab). If the zone has no reference city, the game estimates daylight at the equator using the clock offset. For more accurate sunrise and sunset times, choose **Use my location** and grant browser permission. The game keeps the coordinates in memory for this session and never sends them to the room. Choose **Use time zone** to switch back.
+
+The [solar position calculation](https://gml.noaa.gov/grad/solcalc/solareqns.PDF) uses the same sun direction for the sky, moving shadows, mountains and lake. The displayed times assume a level horizon. The mountain silhouettes can hide the sun earlier in the evening or later in the morning. Drag upward to see a high sun. Players in different regions share the same room and can see different skies.
+
+At dusk the cabin windows and shop glow amber, cool lights trace the dock and zipline, and the boats carry navigation lights. Each rabbit lights a small circle that fades out over 3.65 metres. Press **M** or tap the minimap to see illuminated destinations and other rabbits.
 
 ## Implementation
 
@@ -89,7 +99,7 @@ The explorable area is bounded by a 564 m × 564 m square. The rabbit stays on d
 - Clover & Pine sits at (16, 32), southeast of the starting ridge. Follow the bag marker and approach the front steps. The Alpine Jetpack costs 300 of the 500 starting Meadow coins. It equips automatically. Offline purchases are stored separately in this browser.
 - Seat assignments and the latest motion state travel over the existing meadow socket. PostgreSQL stores one launch per room in `alpenglow_boats`. Driver input expires after 750 ms without renewal, then the boat coasts to a stop. A disconnect frees the seat and passengers can take over.
 - `src/world.js` defines the terrain, lake basin, tree distribution, and cabin foundations. The height grid is shared between placement, movement and vegetation shaders.
-- `src/nature.js` shades the landscape and sky. Terrain and mountains are split into tiles for frustum culling. A static canopy shadow texture complements the moving directional shadow map.
+- `src/solar.js` calculates solar position and daily events. `src/daylight.js` drives sky and landscape lighting in `src/nature.js`. The canopy shadow texture updates as the sun moves. `src/lanterns.js` draws the night lights and a shared texture for their illumination.
 - `src/meadow.js` reuses instanced grass, seed heads and flowers around the camera. Wind and displacement near the rabbit run in the vertex shader.
 - `src/lake.js` combines displaced water geometry with animated ripples, reflection rendering, depth-dependent color and shoreline shading.
 - `src/forest.js` switches nearby firs to 3D meshes, uses transparent tree cutouts in the distance and for the aspens, and places the cabin models, reeds and stones.
