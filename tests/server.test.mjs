@@ -67,6 +67,17 @@ function checkSpawn({ x, z }, players) {
   for (const other of players) assert.ok(Math.hypot(x - other.x, z - other.z) >= 12, 'new rabbits spawn apart')
 }
 
+test('the meadow enforces farm proximity and ignores client-supplied positions and scores',async t=>{
+  const visit=await room(t)
+  const a=await visit()
+  a.send({type:'rush',action:'join',x:52.5,z:-248})
+  assert.match((await a.next('rush-error')).message,/counter/)
+  a.send({type:'rush',action:'pick',plot:0,score:100})
+  assert.match((await a.next('rush-error')).message,/Missed/)
+  const b=await visit()
+  assert.deepEqual(b.welcome.rush.players,[])
+})
+
 test('new rabbits see one another and share movement, landing, chat and reset', async t => {
   const visit = await room(t)
   const alice = await visit(), bob = await visit()

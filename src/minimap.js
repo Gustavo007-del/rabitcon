@@ -1,7 +1,7 @@
 import {height,clamp,cabins} from './world.js'
 import {dock} from './dock.js'
 import {launch,landing} from './zipline-path.js'
-import {nightMap,distance,landmarks,places,mapPoint,rimPins} from './landmarks.js'
+import {drawFarmMap,nightMap,distance,landmarks,places,mapPoint,rimPins} from './landmarks.js'
 import './minimap.css'
 
 const scale=1.65, radius=80, rim=61
@@ -47,6 +47,7 @@ function terrainPatch(trees){
       ink.fillStyle='#c48d67';ink.fillRect(-2.6*s,-3.2*s,2.6*s,6.4*s)
       ink.restore()
     }
+    drawFarmMap(ink)
     ink.fillStyle='#805936'
     ink.fillRect(dock.x-1.5,dock.z-dock.length,3,dock.length)
     ink.strokeStyle='#fff1bc';ink.lineWidth=.9;ink.setLineDash([2,2])

@@ -14,6 +14,7 @@ import {buildBoat} from './boat.js'
 import {buildGameTable} from './game-center.js'
 import {loadCreatures} from './archer-fish.js'
 import {buildShop} from './shop.js'
+import {buildFarm} from './carrot-farm.js'
 import {accountGate} from './account.js'
 
 async function start() {
@@ -72,6 +73,7 @@ async function start() {
   const grass=meadow(scene,uniforms)
   banks(scene,uniforms)
   const reflect=lake(scene,uniforms,grass,renderer)
+  const drawFarm=buildFarm(scene,uniforms,lights)
   const updateLights=lights.finish()
   progress(72)
   let quality,automatic,seconds=0,frames=0
@@ -147,7 +149,7 @@ async function start() {
   $('loader').classList.add('loaded')
   requestAnimationFrame(animate)
   await gate.ready
-  social=createSocial({controls,scene,camera,renderer,rabbit,trees,gate,drawZipline,drawBoat,archerModels,lamps:uniforms.lamps})
+  social=createSocial({controls,scene,camera,renderer,rabbit,trees,gate,drawZipline,drawBoat,drawFarm,archerModels,lamps:uniforms.lamps})
 }
 $('retry').onclick=()=>location.reload()
 start().catch(err=>{

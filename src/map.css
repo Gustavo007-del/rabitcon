@@ -216,11 +216,11 @@
   #valley-map .vm-go {margin: 7px 0 0}
 }
 #valley-map .vm-places{
-  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:14px;
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:14px;
 }
 #valley-map .vm-places button{
   display:grid;grid-template-columns:auto auto;justify-content:center;align-items:center;
-  gap:1px 8px;text-align:left;background:#fff9de0d;padding:7px 3px;border-radius:13px;
+  gap:1px 4px;text-align:left;background:#fff9de0d;padding:7px 3px;border-radius:13px;
   box-shadow:inset 0 0 0 1px #fff1ca20;font-size:13px
 }
 #valley-map .vm-places svg{
@@ -236,6 +236,6 @@
   #valley-map .vm-places small{font-size:10px}
 }
 @media(max-width:460px){
-  #valley-map .vm-places{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #valley-map .vm-places{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 

@@ -3,7 +3,7 @@ import { cabins, clamp, counterWidth, gameTable, gangway, height, lake, mix, noi
 import {launch,landing} from './zipline-path.js'
 import {dock} from './dock.js'
 import {shop} from './shop-site.js'
-import {nightMap,aquaArcher,places,distance as rangeTo} from './landmarks.js'
+import {drawFarmMap,carrotRush,nightMap,aquaArcher,places,distance as rangeTo} from './landmarks.js'
 
 // North is -Z. Both the relief plate and the overlays use world metres.
 const radius = 310
@@ -242,6 +242,7 @@ export function createMap({trees, lamps, getPlayers, getBoat, getSkiff, onFace, 
   const el = selector => dialog.querySelector(selector)
   const canvas = el('canvas')
   const ctx = canvas.getContext('2d')
+  const carrot=new Path2D(carrotRush.path)
   const crossbow=new Path2D(aquaArcher.path)
   const roster = el('.vm-roster'), go = el('.vm-go')
   const shortcuts=el('.vm-places')
@@ -349,6 +350,11 @@ export function createMap({trees, lamps, getPlayers, getBoat, getSkiff, onFace, 
     ctx.drawImage(detail ? terrain.plate : terrain.overview,sx(-radius),sz(-radius),side*zoom,side*zoom)
     if (detail) terrain.paintTrees(ctx,cx,cz,side,unit())
     const boat=getBoat(),skiff=getSkiff()
+    ctx.save()
+    ctx.translate(sx(0),sz(0))
+    ctx.scale(unit(),unit())
+    drawFarmMap(ctx)
+    ctx.restore()
     nightMap(ctx,{lamps:lamps.value,boat,skiff,players},p=>({x:sx(p.x),y:sz(p.z)}),0,0,side,clamp(13*unit(),14,29))
     const label = (text,x,z,sky=false,align='center') => {
       ctx.save()
@@ -435,6 +441,17 @@ export function createMap({trees, lamps, getPlayers, getBoat, getSkiff, onFace, 
     ctx.stroke(crossbow)
     ctx.restore()
     label(aquaArcher.name,gameTable.x-10/unit(),gameTable.z-9/unit(),true,'right')
+    const stand=carrotRush.point
+    ctx.save()
+    ctx.translate(sx(stand.x),sz(stand.z))
+    ctx.fillStyle=carrotRush.color
+    ctx.strokeStyle='#ffdf96'
+    ctx.lineWidth=1.5
+    ctx.beginPath();ctx.arc(0,0,9,0,Math.PI*2);ctx.fill();ctx.stroke()
+    ctx.scale(.6,.6);ctx.translate(-12,-12)
+    ctx.lineWidth=2.5;ctx.stroke(carrot)
+    ctx.restore()
+    label(carrotRush.name,stand.x-13/unit(),stand.z+4/unit(),true,'right')
     label('Alpine Lake', lake.x,lake.z+3,true)
     label('High Meadow', 6,Math.max(66,46/unit()))
     label('West Wood', -190,-31)

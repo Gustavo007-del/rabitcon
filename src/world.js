@@ -1,3 +1,4 @@
+import {farm,farmBarrier,farmDistance} from './carrot-rush.js'
 import * as THREE from 'three'
 import {deckFloor,stationBarrier} from './zipline-path.js'
 import {onDock,dock,dockBarrier} from './dock.js'
@@ -79,6 +80,8 @@ function relief(x,z) {
 for(const h of cabins) h.push(relief(h[0],h[1]))
 export function elevation(x,z) {
   let y=relief(x,z)
+  const edge=farmDistance(x,z)
+  if(edge<12)y=mix(farm.y,y,smooth(4,12,edge))
   for(const h of cabins){
     if(Math.abs(h[0]-x)>9 || Math.abs(h[1]-z)>9)continue
     const d=Math.hypot(x-h[0],z-h[1])
@@ -148,7 +151,8 @@ export function generateTrees() {
   }
   for(const p of [[-17,-16,12,0],[-18.2,-13,9,1],[-15,-21,10.7,2],[19,-22,10.3,0],[22,-20,13,1],[22,-25,8,2],
     [-8.1,1.1,10,0],[-12,4,12,1],[37,-58,6,1],[-32,-38,6.8,2],[-31,-69,5,0]])put(...p)
-  return trees
+  // Cull after generation to preserve all other seeded trees.
+  return trees.filter(t=>farmDistance(t.x,t.z)>6 && !(Math.abs(t.x-farm.x)<8 && t.z>farm.z && t.z< -231))
 }
 // Horizontal coordinates in metres, relative to the middle of the sill.
 export function doorway(id,x,z){
@@ -228,7 +232,7 @@ export function collisions(trees) {
       return Math.abs(x-gangway.x)<=gangway.width/2-.28 && z>=gangway.endZ+.16
     }
     return Math.abs(x)<282 && Math.abs(z)<282 &&
-      !insideCabin(x,z,.23,doors) && !hitsTree(x,z) && !stationBarrier(x,z) && !dockBarrier(x,z) && !shopWall(x,z) && !atTable(x,z,.23)
+      !insideCabin(x,z,.23,doors) && !hitsTree(x,z) && !stationBarrier(x,z) && !dockBarrier(x,z) && !shopWall(x,z) && !farmBarrier(x,z) && !atTable(x,z,.23)
   }
   // Spawning, safe exits and land-only abilities still need dry ground.
   function clear(x,z,doors) {
