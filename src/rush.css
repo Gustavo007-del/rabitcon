@@ -1,0 +1,116 @@
+#play-rush{
+  background:#233d2ee8;color:#fff3cf;border:1px solid #ffcb79;padding:9px 15px;
+  box-shadow:0 4px 25px #5521075e,inset 0 0 0 2px #ffdf8a18
+}
+#play-rush:hover{background:#345642}
+:is(#rush,#play-rush,#rush-hud) svg{width:28px;stroke:none;flex:none}
+#rush{
+  width:min(898px,94vw);max-height:94dvh;padding:0;border:1px solid #ffe2a6;
+  background:#fff6dd;color:#263c30;overflow:auto;overscroll-behavior:contain;
+  border-radius:26px;box-shadow:0 22px 90px #07150999;touch-action:pan-y;
+}
+#rush[open]{display:grid;grid-template-columns:46% 54%;animation:rush-in .38s cubic-bezier(.17,.77,.22,1.14)}
+#rush::backdrop{background:#061e1ac2;backdrop-filter:blur(6px)}
+@keyframes rush-in{from{opacity:0;transform:translateY(18px) scale(.95)}}
+.rush-art{position:relative;min-height:515px;background:#27533e;overflow:hidden}
+.rush-art img{position:absolute;width:100%;height:100%;object-fit:cover;object-position:center 35%}
+.rush-art::after{
+  content:"";position:absolute;inset:-60px 0;pointer-events:none;
+  background:radial-gradient(circle at 28% 60%,#fffbc2 1px,transparent 3px) 0 0/138px 121px,
+    radial-gradient(circle at 80% 28%,#ffef8d 1.5px,transparent 4px) 0 0/170px 168px;
+  animation:rush-dust 6s ease-in-out infinite alternate
+}
+@keyframes rush-dust{from{translate:-7px 30px;opacity:.1}to{translate:9px -30px;opacity:.9}}
+#rush section{
+  position:relative;display:flex;flex-direction:column;justify-content:center;
+  padding:35px clamp(22px,3vw,42px) 30px;background:linear-gradient(135deg,#fff9e8,#ffedc6);
+}
+#rush button{font-weight:600;border-radius:12px}
+#rush button:enabled:hover{filter:brightness(1.08);transform:translateY(-1px)}
+#rush button:disabled{opacity:.58;cursor:default}
+#rush :focus-visible{outline:3px solid #cf6019;outline-offset:2px}
+#rush .rush-close{
+  position:absolute;right:16px;top:15px;width:35px;height:35px;
+  background:#734c1310;border-radius:50%;font:24px/1 Arial
+}
+.rush-eyebrow{font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:2px;color:#aa481a}
+#rush h2{font:bold clamp(30px,3.4vw,42px)/1.09 Georgia,serif;letter-spacing:-1.6px;margin:10px 0}
+#rush p{font-size:15px;line-height:1.5;margin:0;color:#575642}
+.rush-values,.rush-duration,.rush-buttons,.rush-values div,#rush li{display:flex;align-items:center}
+.rush-values{margin:20px 0;justify-content:space-between;border-block:1px solid #ae773344;padding:14px 0}
+.rush-values div{flex:1;display:grid;grid-template-columns:auto 1fr;column-gap:6px;font-size:12px}
+.rush-values div+div{border-left:1px solid #ae773344;padding-left:12px}
+#rush .rush-values svg{grid-row:span 2;width:36px;filter:drop-shadow(0 2px 1px #84411438)}
+.rush-values b{font-size:18px}
+.rush-duration{gap:6px}
+.rush-duration strong{margin-right:auto}
+.rush-duration button{padding:9px 13px;background:#ffecc4;border:1px solid #b8884b60}
+.rush-duration button[aria-pressed=true]{color:#fff4cc;background:#29553f}
+.rush-roster{margin-top:16px}
+#rush ol{margin:5px 0 0;padding:0;max-height:109px;overflow-y:auto}
+#rush li{justify-content:space-between;gap:8px;border-bottom:1px solid #80532622;padding:7px 0;overflow-wrap:anywhere}
+#rush li b{font-size:12px;color:#94512c;white-space:nowrap}
+#rush li b.ready{color:#186642}
+#rush details{margin:15px 0 0}
+#rush summary{cursor:pointer;font-weight:600;font-size:13px;color:#604621}
+#rush details p{font-size:13px;margin-top:6px}
+.rush-message{margin:18px 0 9px;font-size:13px;color:#795128}
+.rush-message:empty{margin-bottom:0}
+.rush-buttons{gap:10px}
+.rush-buttons button{flex:1;min-height:48px;background:#fff7de;border:1px solid #a1753c6b;font-size:15px;padding:6px}
+.rush-buttons button:first-child{
+  flex:1.2;background:linear-gradient(#ffab40,#ff8429);border:1px solid #d26710;
+  box-shadow:inset 0 2px #ffe199,0 3px #b64c13,0 6px 12px #ae531526;color:#45260c
+}
+#rush-hud{position:absolute;top:24px;left:50%;transform:translateX(-50%);text-align:center;font-weight:600}
+.rush-bar,.rush-rank{
+  background:#142d24dc;box-shadow:inset 0 0 0 1px #ffe3a680,0 3px 15px #14261233;
+  color:#fff6db;border-radius:26px;backdrop-filter:blur(10px);display:flex;
+  align-items:center;justify-content:center;padding:6px 14px;margin:auto;width:max-content
+}
+.rush-bar b{font-size:20px;min-width:40px}
+.rush-bar time{font:700 23px/1.3 Georgia;font-variant-numeric:tabular-nums;color:#ffdc86;padding:0 18px;border-inline:1px solid #fff3}
+.rush-bar time.short{color:#ff9265}
+.rush-bar button{padding:8px 4px 8px 14px;font-size:14px}
+.rush-rank{font-size:12px;max-width:min(46vw,540px);margin-top:6px;overflow-wrap:anywhere}
+.rush-count,.rush-gain{position:fixed;top:34dvh;left:50%;translate:-50% 0;font:bold 94px/1 Georgia,serif;color:#ffe28b;text-shadow:0 4px #90461d,0 0 28px #3a220d}
+.rush-gain{font-size:39px;opacity:0}
+#hud:has(#rush-hud:not([hidden])) #instructions{visibility:hidden}
+@media(max-width:740px){
+  #rush[open]{display:block;width:min(94vw,440px)}
+  .rush-art{min-height:0;height:clamp(138px,29dvh,270px)}
+  .rush-art img{object-position:center 12%}
+  #rush section{padding:22px 19px}
+  #rush .rush-close{right:11px;top:11px}
+  #rush h2{margin:7px 0}
+  #rush p{font-size:14px}
+  .rush-values{margin:12px 0;padding:9px 0}
+  .rush-values div{column-gap:3px}
+  .rush-values div+div{padding-left:4px}
+  #rush .rush-values svg{width:26px}
+  .rush-message{margin-top:12px}
+  .rush-buttons button{font-size:14px}
+}
+@media(max-width:950px),(pointer:coarse){
+  #rush-hud{top:auto;bottom:26px}
+  .rush-bar{padding:3px 9px}
+  .rush-rank{max-width:49vw}
+  .rush-bar time{font-size:18px;padding:0 9px}
+  .rush-bar b{min-width:32px;font-size:16px}
+  .rush-bar button{padding-left:8px}
+  .rush-count,.rush-gain{top:auto;bottom:32dvh}
+}
+@media(prefers-reduced-motion:reduce){#rush[open],.rush-art::after{animation:none}}
+@media(max-width:440px){
+  #rush-hud{bottom:max(8px,env(safe-area-inset-bottom));left:calc(50% + 16px)}
+  #hud:has(#rush-hud:not([hidden])) #joystick{left:9px}
+  #hud:has(#rush-hud:not([hidden])) #jump{right:12px}
+  .rush-bar{padding:3px 7px}
+  .rush-bar svg{width:21px}
+  .rush-bar b{min-width:26px}
+  .rush-bar time{padding:0 5px}
+  .rush-rank{font-size:11px;padding:4px 9px}
+}
+@media(max-width:362px){
+  #rush-hud{bottom:145px;left:50%}
+}

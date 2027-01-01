@@ -5,6 +5,7 @@ import { setVoice, signal, sameCall, voiceEvent } from './voice.mjs'
 import { sharedRoom } from './cluster.mjs'
 import { castVine, bindVine } from './vines.mjs'
 import {changeDoor,crossesWall} from './doors.mjs'
+import {farm,atCounter,emptyRush,finished,rushCommand} from '../src/carrot-rush.js'
 import {inReach} from '../src/collectibles.js'
 import {board,reserve,interruptRide} from './zipline.mjs'
 import {abandonBoat,boatCommand,moored,overHull} from '../src/boat-motion.js'
@@ -93,13 +94,27 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
     receive(event)
   }
   const doors=[]
-  let boat=moored()
+  let boat=moored(),rush=emptyRush()
+  function race(peer,msg){
+    const reply=event=>{
+      if(event.error){
+        if(peer.socket && msg.action!=='leave')send(peer.socket,{type:'rush-error',message:event.error})
+      }else if(!shared)receive(event)
+    }
+    if(shared)shared.rushAction(peer,msg).then(reply,()=>peer.socket?.close(1012))
+    else reply(rushCommand(rush,peer.player,msg,Date.now()))
+  }
   const shared = databaseUrl && sharedRoom({databaseUrl,room,receive,failed(){
     remote.clear()
     for(const socket of wss.clients) socket.close(1012,'Rejoining meadow')
   }})
 
   function receive(event) {
+    if(event.type==='rush'){
+      if(event.rush.rev<=rush.rev)return
+      rush=event.rush
+      return broadcast(event)
+    }
     if(event.type==='kiss-invite'){
       const to=online.get(event.target)
       if(!to || !together(guest(event.id),to.player))return
@@ -237,6 +252,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
       }
       return
     }
+    if(rush.players.some(p=>p.id===id))race(peer,{action:'leave'})
     const released=abandonBoat(boat,[id])
     if(released)receive(released)
     delete peer.player.aboard
@@ -274,6 +290,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
     let casting=false
     const allowDoor=bucket(2,1.6)
     const allowRide=bucket(2,.5),allowEquip=bucket(2,.5)
+    const allowRush=bucket(12,8)
     const allowBag=bucket(5,2)
     let savingBag=false
     const allowBoat=bucket(4,1.5),allowSteer=bucket(4,9)
@@ -326,8 +343,9 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
       if(updateJetpack)shared.jetpack(peer,ownsJetpack).then(event=>{if(event)receive(event)},()=>socket.close(1012,'Rejoining meadow'))
       if(socket.readyState !== WebSocket.OPEN) return leave()
       for(const state of result.doors)if(!(doors[state.cabin]?.at>state.at))doors[state.cabin]=state
+      if(result.rush.rev>rush.rev)rush=result.rush
       if(result.boat.rev>boat.rev)boat=result.boat
-      reply({type:'welcome',self:player,profile:identity,players:roster(players,player.id),boat,doors:doors.filter(Boolean),token:result.token,resumed,rotated,now:Date.now()})
+      reply({type:'welcome',self:player,profile:identity,rush,players:roster(players,player.id),boat,doors:doors.filter(Boolean),token:result.token,resumed,rotated,now:Date.now()})
       renew=setTimeout(()=>reply({type:'rotate'}),270000)
       renew.unref()
     }
@@ -367,7 +385,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
       peer.lastMove = performance.now()
       sessions.set(peer.token, peer)
       online.set(player.id, peer)
-      reply({ type: 'welcome', self: player, profile:identity, players:roster(players,player.id), boat,doors:doors.filter(Boolean), token: peer.token, resumed, now:Date.now() })
+      reply({ type: 'welcome', self: player, profile:identity, rush, players:roster(players,player.id), boat,doors:doors.filter(Boolean), token: peer.token, resumed, now:Date.now() })
       broadcast({ type: 'join', player }, peer)
     }
 
@@ -401,6 +419,9 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
         case 'leave':
           leave()
           return socket.close(1000, 'Left meadow')
+        case 'rush':
+          if(!allowRush())return reply({type:'rush-error',message:'Slow down for a moment.'})
+          return race(peer,msg)
         case 'ping': return reply({ type: 'pong', now:Date.now() })
         case 'boat': {
           const helm=msg.action==='steer'
@@ -501,6 +522,11 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
             speed<0 || air<0)return correct()
           // Use the existing pose and movement budget. A shoreline crossing
           // can still include a running start or the end of a jump.
+          const racing=rush.players.some(p=>p.id===player.id) && !finished(rush,Date.now())
+          if(racing && flying)return correct()
+          // The countdown walk can only reach the start strip, never a row.
+          if(racing && rush.start && Date.now()<rush.start &&
+             (air>0 || z<farm.z+farm.halfDepth-1.8 || z>farm.z+farm.halfDepth+4 || Math.abs(x-farm.x)>7.5))return correct()
           const swimming=!flying && !air && !player.air && floorHeight(x,z)===swimFloor &&
             floorHeight(player.x,player.z)===swimFloor
           const maxSpeed=flying?cruiseSpeed:swimming?swimSpeed:9
@@ -518,6 +544,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
           }else if(air>1.1 || air-player.air>Math.max(.8,elapsed*.012) || !canMove(x,z,doors) ||
             (!flying&&crossesWall(player,x,z,doors)))return correct()
           if(!peer.distance(Math.hypot(x-player.x,z-player.z)*9/maxSpeed))return correct()
+          if(racing && !rush.start && !atCounter({x,z,air}))race(peer,{action:'leave'})
           peer.flightLevel=ceiling
           Object.assign(player, { x, z, yaw: yaw % (2 * Math.PI), speed, air })
           if(player.jetpack){
@@ -561,6 +588,7 @@ export function attachMeadow(httpServer, { heartbeatMs = 7000, resumeMs = sessio
         }
         case 'reset':
           if (!(player.vine?.until>Date.now()) && peer.allowReset()) {
+            if(rush.players.some(p=>p.id===player.id))race(peer,{action:'leave'})
             const peers=shared ? new Map([...remote,...online]) : online
             Object.assign(player, spawn(peers, { x: 0, z: 0 }, player), startPose)
             peer.flightLevel=null

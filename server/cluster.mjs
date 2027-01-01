@@ -5,6 +5,7 @@ import {voiceEvent} from './voice.mjs'
 import {castVine,bindVine} from './vines.mjs'
 import {changeDoor} from './doors.mjs'
 import {board,reserve,interruptRide} from './zipline.mjs'
+import {emptyRush,rushCommand} from '../src/carrot-rush.js'
 import {abandonBoat,boatCommand,moored} from '../src/boat-motion.js'
 
 const hash = value => createHash('sha256').update(value).digest('hex')
@@ -68,6 +69,7 @@ export function sharedRoom({ databaseUrl, room, receive, failed }) {
         room text NOT NULL, cabin integer NOT NULL, state jsonb NOT NULL, PRIMARY KEY(room,cabin)
       );
       CREATE TABLE IF NOT EXISTS alpenglow_boats (room text PRIMARY KEY, state jsonb NOT NULL);
+      CREATE TABLE IF NOT EXISTS alpenglow_rush (room text PRIMARY KEY, state jsonb NOT NULL);
       LISTEN ${channel};
       COMMIT`)
   }
@@ -107,6 +109,31 @@ export function sharedRoom({ databaseUrl, room, receive, failed }) {
   }
   const locked = task => run(client=>transaction(client,task))
 
+  // Use the same room lock as presence changes so two workers cannot
+  // award the same plot or leave a disconnected host in charge.
+  async function readRush(client){
+    const {rows}=await client.query('SELECT state FROM alpenglow_rush WHERE room=$1',[room])
+    return rows[0]?.state ?? emptyRush()
+  }
+  async function changeRush(client,actor,msg){
+    const event=rushCommand(await readRush(client),actor,msg,Date.now())
+    if(event.error)return event
+    await client.query(`INSERT INTO alpenglow_rush(room,state) VALUES ($1,$2)
+      ON CONFLICT(room) DO UPDATE SET state=excluded.state`,[room,event.rush])
+    await notify(client,event)
+    receive(event)
+    return event
+  }
+  function rushAction({player,owner},msg){
+    // Capture the server-validated pose at the time the request arrived.
+    const actor={...player}
+    return locked(async client=>{
+      const result=await client.query(`SELECT 1 FROM alpenglow_presence
+        WHERE room=$1 AND owner=$2 AND ${active} FOR UPDATE`,[room,owner])
+      if(!result.rowCount)return {error:'Rejoining meadow'}
+      return changeRush(client,actor,msg)
+    })
+  }
   async function readBoat(client){
     const {rows}=await client.query('SELECT state FROM alpenglow_boats WHERE room=$1 FOR UPDATE',[room])
     return rows[0]?.state ?? moored()
@@ -134,6 +161,16 @@ export function sharedRoom({ databaseUrl, room, receive, failed }) {
         await dropSeats(db,seats.filter(id=>!live.rows.some(p=>p.id===id)))
       })
       else await dropSeats(client,seats)
+    }
+    if(gone.rowCount){
+      const clear=async db=>{
+        for(const {id} of gone.rows){
+          const live=await db.query('SELECT 1 FROM alpenglow_presence WHERE room=$1 AND id=$2 AND connected',[room,id])
+          if(!live.rowCount)await changeRush(db,{id},{action:'leave'})
+        }
+      }
+      if(checking)await transaction(client,clear)
+      else await clear(client)
     }
     for (const {id} of gone.rows) {
       await notify(client,{type:'leave',id})
@@ -177,7 +214,7 @@ export function sharedRoom({ databaseUrl, room, receive, failed }) {
       const claim = {type:'claim',player,rotated,replacing:!!saved?.connected,owner}
       await notify(client,claim)
       const doors=await client.query('SELECT state FROM alpenglow_doors WHERE room=$1',[room])
-      return {player,token,owner,claim,rotated,boat,doors:doors.rows.map(r=>r.state),resumed:!!saved,players:[...online.values()].map(r=>r.player)}
+      return {player,token,owner,claim,rotated,boat,rush:await readRush(client),doors:doors.rows.map(r=>r.state),resumed:!!saved,players:[...online.values()].map(r=>r.player)}
     })
   }
 
@@ -187,6 +224,7 @@ export function sharedRoom({ databaseUrl, room, receive, failed }) {
         player=(player - 'ride') || ($4::jsonb - 'vineReady' - 'vine')
         WHERE room=$1 AND id=$2 AND owner=$3 AND connected RETURNING player ? 'aboard' AS aboard`,[room,player.id,owner,player])
       if (!result.rowCount) return
+      await changeRush(client,player,{action:'leave'})
       if(result.rows[0].aboard)await dropSeats(client,[player.id])
       await notify(client,{type:'leave',id:player.id})
     })
@@ -345,7 +383,7 @@ export function sharedRoom({ databaseUrl, room, receive, failed }) {
   }
 
   return {
-    join,leave,heartbeat,move,voice,vine,door,zipline,boatAction,steer,jetpack,close,
+    join,leave,heartbeat,move,voice,vine,door,zipline,boatAction,steer,jetpack,rushAction,close,
     publish:event=>run(client=>notify(client,event)),
     pause:()=>{ clearTimeout(idle);idle=setTimeout(close,2000);idle.unref() }
   }

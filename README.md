@@ -80,6 +80,14 @@ The map follows the actual terrain, trees, shoreline and cabins. Drag to pan, sc
 
 The explorable area is bounded by a 564 m × 564 m square. The rabbit stays on dry land and collides with tree trunks and the cabin exteriors. The farther mountain ranges provide the horizon.
 
+## Carrot Rush
+
+Press **M** or tap the minimap and select **Carrot Rush**. The farm is inland on the north side of Alpine Lake, about 23 metres northwest of the zipline landing. Stand in front of the striped counter and press **E** or tap **Play Carrot Rush**.
+
+Choose solo practice or host a race for 2–8 rabbits. Other players join at the same counter. The host sets a 45 or 90 second round. Everyone selects **Ready up**, then the host selects **Start race**. Changing the duration clears readiness.
+
+Your rabbit lines up during the countdown. Run over orange, golden and crystal carrots for 1, 5 and 10 points. Each carrot goes to the first rabbit to reach it and regrows after 7.5 seconds. The highest score wins. Race points stay separate from your field bag and wallet. The standalone file includes solo practice.
+
 ## Local daylight
 
 **Settings → Local daylight** shows the local time, reference city and today’s estimated sunrise and sunset. Online, the clock synchronizes with the server during signup, on joining and through the regular connection heartbeat. The standalone file uses your device clock. All times use your browser’s time zone.

@@ -150,7 +150,7 @@ export function lanterns(scene,renderer,uniforms){
       for(const {parent,offset,color,size,radius} of fixtures){
         pos.copy(offset)
         if(parent)parent.localToWorld(pos)
-        if(size)halos.add(pos,color,size)
+        if(size && parent?.visible!==false)halos.add(pos,color,size)
         if(radius)pools.add(pos,color,radius)
       }
       if(visitors)for(const {avatar} of visitors){
@@ -165,6 +165,7 @@ export function lanterns(scene,renderer,uniforms){
     }
   }
   return {finish,
+    farm(parent,x,y,z){add(parent,x,y,z,honey,.92,5.5)},
     shop(store){
       for(const s of [-1,1])add(store,s*2.48,1.75,2.18,honey,1.2,5.4)
     },

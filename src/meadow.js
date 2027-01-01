@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import {farm} from './carrot-rush.js'
 import {random} from './world.js'
 import {meshShader,u,optics,illumination,groundInfo,groundLight} from './nature.js'
 
@@ -41,6 +42,7 @@ const plantShader=optics+groundInfo+`
   uniform float radius;
   uniform vec4 cabinMask;
   bool underFloor(vec2 p){
+    if(all(lessThan(abs(p-vec2(${farm.x}.,${farm.z}.)),vec2(${farm.halfWidth}.,${farm.halfDepth}.))))return true;
     vec2 d=p-cabinMask.xy;
     vec2 local=mat2(cabinMask.z,cabinMask.w,-cabinMask.w,cabinMask.z)*d;
     return abs(local.x)<2.37 && abs(local.y)<3.06;

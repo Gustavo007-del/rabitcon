@@ -1,3 +1,4 @@
+import {farmBarrier} from './carrot-rush.js'
 import {carnivalMusic} from './carnival.js'
 import * as THREE from 'three'
 import {height, floorHeight, cabinAt, cabins, insideCabin, clamp, mix, smooth, collisions, swimAmount, swimSpeed} from './world.js'
@@ -258,11 +259,11 @@ export function play(camera,rabbit,trees,onQuality) {
   controls.sounds=sounds
   let touchBoost=false
   function hop(){
-    if(!controls.rooted&&!controls.ride&&!air&&swim<.25){vertical=5.32;sounds.jump()}
+    if(!controls.counting&&!controls.rooted&&!controls.ride&&!air&&swim<.25){vertical=5.32;sounds.jump()}
   }
   function jump(){
     const {x,z}=hero.position
-    if(!controls.jetpack||cabinAt(x,z)>=0)return hop()
+    if(controls.racing||!controls.jetpack||cabinAt(x,z)>=0)return hop()
     if(!controls.rooted&&!controls.ride)primed=true
   }
   function releaseJump(){
@@ -388,7 +389,7 @@ export function play(camera,rabbit,trees,onQuality) {
       if(time>hideAt)hints.classList.add('dim')
       return
     }
-    if(controls.rooted){
+    if(controls.rooted||controls.counting){
       input.set(0,0)
       vel.set(0,0)
     }
@@ -397,6 +398,18 @@ export function play(camera,rabbit,trees,onQuality) {
     input.multiplyScalar(pace)
     const c=Math.cos(yaw),s=Math.sin(yaw)
     input.set(c*input.x+s*input.y,-s*input.x+c*input.y)
+    // Walk to the starting line using the regular movement substeps,
+    // collisions and network updates, including on a slow phone.
+    const target=controls.lineup?.[0]
+    if(target && !controls.rooted){
+      const stamp=performance.now()
+      dt=Math.max(dt,Math.min(.3,(stamp-controls.lineupStamp)/1000))
+      controls.lineupStamp=stamp
+      input.set(target.x-ox,target.z-oz)
+      if(input.length()<=dt*8.5)controls.lineup.shift()
+      input.multiplyScalar(1/Math.max(dt,.001)).clampLength(0,8.5)
+      vel.copy(input)
+    }
     vel.lerp(input,1-Math.exp(-dt*(air>0?6:14-9*swim)))
     if(swim)vel.clampLength(0,mix(9,swimSpeed,swim))
     const steps=1+Math.floor(vel.length()*dt/.094)
@@ -406,8 +419,9 @@ export function play(camera,rabbit,trees,onQuality) {
       if(canMove(p.x,z,controls.doors)&&!controls.hullBlocks?.(p.x,p.z,p.x,z))p.z=z
     }
     speed=Math.hypot(p.x-ox,p.z-oz)/Math.max(.00001,dt)
-    if(input.length()>.02){
-      const theta=Math.atan2(-input.x,-input.y)-hero.rotation.y
+    if(input.length()>.02 || controls.counting){
+      const heading=input.length()>.02?Math.atan2(-input.x,-input.y):0
+      const theta=heading-hero.rotation.y
       hero.rotation.y+=Math.atan2(Math.sin(theta),Math.cos(theta))*(1-Math.exp(-dt*14))
       if(hideAt===Infinity)hideAt=time+4
     }
@@ -471,7 +485,7 @@ export function play(camera,rabbit,trees,onQuality) {
     const viewYaw=yaw+(trip ? trip.weight*.44 : 0)
     const ascent=flight ? smooth(.15,4.5,air) : 0
     // Keep the orbit above the hillside, then tilt in place to see the high sun.
-    const viewPitch=Math.max(-.29,pitch)+(trip ? trip.weight*.15 : ascent*.10)
+    const viewPitch=Math.max(controls.racing ? .55 : -.29,pitch)+(trip ? trip.weight*.15 : ascent*.10)
     // Orbit the hull rather than an individual bench, keeping the stern
     // and wake clear of the mobile controls from every seat.
     const p=trip?.boat ? boatCenter.set(trip.cx,trip.y,trip.cz) : hero.position
@@ -479,14 +493,15 @@ export function play(camera,rabbit,trees,onQuality) {
     // Bring the pilot higher in the frame to leave room for the full wake.
     const tilt=viewPitch+(trip?.boat ? .046 : .20-.162*ascent-.09*swim)
     const dx=s*Math.cos(tilt),dz=c*Math.cos(tilt)
-    const range=trip?.boat ? Math.max(4.5,zoom+2.6) : mix(zoom,Math.max(5.5,zoom+.85),ascent)
+    const range=trip?.boat ? Math.max(4.5,zoom+2.6) : controls.racing ? 8.5 : mix(zoom,Math.max(5.5,zoom+.85),ascent)
     const focus=ground+.322+.09*swim+air*(flight ? mix(.56,1,smooth(.4,1.6,air)) : .56)
     let reach=range
     for(let i=.16;i<range;i+=.14) {
       const x=p.x+dx*i,z=p.z+dz*i
       const h=cabins[cabinAt(x,z)]
       const ceiling=h && focus+i*Math.sin(tilt)>h[5]+2.17*h[3]-.08
-      if(air<5&&(ceiling||insideCabin(x,z,.12,controls.doors)||shopWall(x,z,.12))){reach=Math.max(.32,i-.17);break}
+      const rail=controls.racing?0:farmBarrier(x,z)
+      if(air<5&&((rail && rail>focus+i*Math.sin(tilt)-height(x,z))||ceiling||insideCabin(x,z,.12,controls.doors)||shopWall(x,z,.12))){reach=Math.max(.32,i-.17);break}
       if(air<14&&hitsTree(x,z)){reach=Math.max(.65,i-.17);break}
     }
     actual=Math.min(reach,mix(actual,reach,1-Math.exp(-dt*7)))
@@ -502,7 +517,7 @@ export function play(camera,rabbit,trees,onQuality) {
     }
     camera.position.set(x,cy+rise,z)
     const correction=Math.atan2(actual*Math.sin(tilt)+rise,actual*Math.cos(tilt))-tilt
-    camera.rotation.set(-viewPitch-correction+Math.max(0,-.29-pitch),viewYaw,0,'YXZ')
+    camera.rotation.set(-viewPitch-correction+(controls.racing?0:Math.max(0,-.29-pitch)),viewYaw,0,'YXZ')
     camera.updateMatrixWorld()
   }
   return controls

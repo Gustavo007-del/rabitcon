@@ -1,3 +1,4 @@
+import {farmBarrier} from './carrot-rush.js'
 import {floorHeight,insideCabin,clamp,mix,smooth} from './world.js'
 import {shopWall} from './shop-site.js'
 import {stationBarrier} from './zipline-path.js'
@@ -14,7 +15,7 @@ export function clearance(x,z){
   if(insideCabin(x,z)||shopWall(x,z))return floor+5
   if(stationBarrier(x,z))return floor+3.3
   if(dockBarrier(x,z))return floor+1.1
-  return floor
+  return floor+farmBarrier(x,z)
 }
 
 export function takeOff({x,z,yaw,air=0,speed=0}){
